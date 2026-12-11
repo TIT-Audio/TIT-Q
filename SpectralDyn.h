@@ -28,7 +28,7 @@ struct SpBand
 class SpectralEngine
 {
 public:
-    static constexpr int kN = 2048, kHop = 512, kBins = kN / 2 + 1, kMaxBands = 15;
+    static constexpr int kN = 2048, kHop = 512, kBins = kN / 2 + 1, kMaxBands = 32;   // = kNumBands (se comprueba en PluginProcessor.cpp)
     static constexpr int latency() { return kN; }
 
     void prepare (double sampleRate)
