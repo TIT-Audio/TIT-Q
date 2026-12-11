@@ -21,11 +21,10 @@ static const char* kKnobNames[] = { "Freq", "Gain", "Q", "Slope", "BOOB", "ATTIT
                                      "SP Thr", "SP Range", "SP Ratio", "SP Knee", "SP Attack", "SP Release", "SP Density", "SP From", "SP To", "SP SC Freq", "SP SC Q" };
 
 // escala de frecuencias hasta 21k: 20-100 de 20 en 20, 100-1k de 100 en 100, 1k-10k de 1k en 1k, luego 20k y 21k
-static const float kFreqLabels[] = { 20.f, 40.f, 60.f, 80.f, 100.f, 200.f, 300.f, 400.f, 500.f, 600.f, 700.f, 800.f, 900.f,
+static const float kFreqLabels[] = { 10.f, 20.f, 40.f, 60.f, 80.f, 100.f, 200.f, 300.f, 400.f, 500.f, 600.f, 700.f, 800.f, 900.f,
                                      1000.f, 2000.f, 3000.f, 4000.f, 5000.f, 6000.f, 7000.f, 8000.f, 9000.f, 10000.f,
-                                     20000.f, 21000.f };
+                                     20000.f, 21000.f, 30000.f };
 static const int kNumFreqLabels = (int) (sizeof (kFreqLabels) / sizeof (float));
-static const float kMaxFreq = 21000.f;
 
 static juce::String fmtFreq (float f)
 {
@@ -47,7 +46,7 @@ class SettingsPanel : public juce::Component
 public:
     explicit SettingsPanel (TitQProcessor& p) : proc (p)
     {
-        setSize (640, 640 + 112 + 400 + 100);
+        setSize (640, 640 + 112 + 400 + 180);
 
         auto label = [this] (juce::Label& l, const juce::String& t)
         {
@@ -62,6 +61,16 @@ public:
         label (lblMeter,   tr ("Medidor con el que arranca", "Meter at startup"));
         label (lblStartDb, tr ("Escala de dB al arrancar", "dB scale at startup"));
         label (lblGrow,    tr ("Escala de dB al arrastrar una banda", "dB scale when dragging a band"));
+        label (lblHzMin,   tr ("Frecuencia mínima de la gráfica (Hz)", "Graph minimum frequency (Hz)"));
+        label (lblHzMax,   tr ("Frecuencia máxima de la gráfica (Hz)", "Graph maximum frequency (Hz)"));
+        { static const int mins[4] = { 10, 20, 30, 50 }; static const int maxs[5] = { 20000, 21000, 24000, 30000, 40000 };
+          for (int k = 0; k < 4; ++k) hzMinBox.addItem (juce::String (mins[k]) + " Hz" + (mins[k] == 20 ? tr ("  (por defecto)", "  (default)") : juce::String()), k + 1);
+          for (int k = 0; k < 5; ++k) hzMaxBox.addItem (juce::String (maxs[k]) + " Hz" + (maxs[k] == 21000 ? tr ("  (por defecto)", "  (default)") : juce::String()), k + 1);
+          { int cur = TitQProcessor::settingInt ("hzMin", 20), best = 1; for (int k = 0; k < 4; ++k) if (mins[k] <= cur) best = k; hzMinBox.setSelectedId (best + 1, juce::dontSendNotification); }
+          { int cur = TitQProcessor::settingInt ("hzMax", 21000), best = 1; for (int k = 0; k < 5; ++k) if (maxs[k] <= cur) best = k; hzMaxBox.setSelectedId (best + 1, juce::dontSendNotification); }
+          hzMinBox.onChange = [this] { static const int m[4] = { 10, 20, 30, 50 }; TitQProcessor::setSettingInt ("hzMin", m[juce::jlimit (0, 3, hzMinBox.getSelectedId() - 1)]); };
+          hzMaxBox.onChange = [this] { static const int m[5] = { 20000, 21000, 24000, 30000, 40000 }; TitQProcessor::setSettingInt ("hzMax", m[juce::jlimit (0, 4, hzMaxBox.getSelectedId() - 1)]); };
+          addAndMakeVisible (hzMinBox); addAndMakeVisible (hzMaxBox); }
         label (lblAg,      tr ("Autogain al crear el plugin", "Auto Gain when the plugin is created"));
         agBox.addItem (tr ("Apagado (por defecto)", "Off (default)"), 1); agBox.addItem (tr ("Encendido", "On"), 2);
         agBox.setSelectedId (TitQProcessor::settingInt ("autogain", 0) == 1 ? 2 : 1, juce::dontSendNotification);
@@ -140,7 +149,7 @@ public:
         for (auto* s : { &newSlope })
         {
             s->setSliderStyle (juce::Slider::LinearHorizontal);
-            s->setRange (0.0, 96.0, 1.0);
+            s->setRange (0.0, 120.0, 1.0);
             s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 50, 20);
             addAndMakeVisible (*s);
         }
@@ -162,7 +171,7 @@ public:
             z.clicks.addItem (tr ("1 clic", "1 click"), 1);
             z.clicks.addItem (tr ("2 clics", "2 clicks"), 2);
             z.slope.setSliderStyle (juce::Slider::LinearHorizontal);
-            z.slope.setRange (0.0, 96.0, 1.0);
+            z.slope.setRange (0.0, 120.0, 1.0);
             z.slope.setTextBoxStyle (juce::Slider::TextBoxRight, false, 44, 20);
             for (auto* c : { &z.action, &z.clicks }) addAndMakeVisible (*c);
             addAndMakeVisible (z.slope);
@@ -275,6 +284,8 @@ public:
         row (lblStartDb, startDbBox);
         row (lblGrow,    growBox);
         row (lblAg,      agBox);
+        row (lblHzMin,   hzMinBox);
+        row (lblHzMax,   hzMaxBox);
         y += 8;
         row (lblColMode, colModeBox);
         row (lblSpCol, spColBtn);
@@ -362,7 +373,7 @@ private:
     TitQProcessor& proc;
     juce::Array<juce::File> files;
 
-    juce::ComboBox presetBox, newTypeBox, bandBox, meterBox, startDbBox, growBox, colModeBox, agBox;
+    juce::ComboBox presetBox, newTypeBox, bandBox, meterBox, startDbBox, growBox, colModeBox, agBox, hzMinBox, hzMaxBox;
     juce::TextButton colBtn[titq::kNumBands], rngBtn[6];
     juce::TextEditor rngFrom[6], rngTo[6];
     juce::Label lblColMode, lblColors, lblRanges, lblSpCol;
@@ -371,7 +382,7 @@ private:
     juce::TextEditor nameEd;
     juce::Slider newSlope, wheelSpeed;
     juce::ToggleButton gainClick, wheelOn;
-    juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg;
+    juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg, lblHzMin, lblHzMax;
     std::array<ZoneRow, ClickConfig::kNumZones> rows;
 };
 } // namespace
@@ -707,12 +718,17 @@ void TitQEditor::showPresetMenu()
     m.addItem (1, tr ("Guardar preset en un archivo...", "Save preset to a file..."));
     m.addItem (2, tr ("Cargar preset de un archivo...", "Load preset from a file..."));
     m.addItem (3, tr ("Abrir la carpeta de presets", "Open the presets folder"));
+    m.addSeparator();
+    m.addItem (10, tr ("Copiar bandas seleccionadas (Ctrl+C)", "Copy selected bands (Ctrl+C)"));
+    m.addItem (11, tr ("Pegar bandas (Ctrl+V)", "Paste bands (Ctrl+V)"));
     m.addSeparator(); { juce::PopupMenu lg; lg.addItem (6, juce::String::fromUTF8 ("Espa\xC3\xB1ol"), true, ! titlang::isEn()); lg.addItem (7, "English", true, titlang::isEn()); m.addSubMenu (tr ("Idioma", "Language"), lg); }
     juce::Component::SafePointer<TitQEditor> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (eqMenuBtn), [safe] (int r)
     {
         if (safe == nullptr || r == 0) return;
         if (r == 6 || r == 7) { titlang::setEn (r == 7); if (safe != nullptr) safe->repaint(); return; }
+        if (r == 10) { safe->copyBands(); return; }
+        if (r == 11) { safe->pasteBands(); return; }
         if (r == 3) { eqPresetDir().createDirectory(); eqPresetDir().revealToUser(); return; }
         const bool saving = (r == 1);
         safe->chooser = std::make_unique<juce::FileChooser> (saving ? tr ("Guardar preset", "Save preset") : tr ("Cargar preset", "Load preset"), eqPresetDir(), "*.titq");
@@ -957,8 +973,16 @@ int TitQEditor::firstFreeBand() const
         if (! isBandUsed (b)) return b;
     return -1;
 }
+float TitQEditor::fMinView() const { return (float) juce::jlimit (5, 100, hzMinSet); }
+float TitQEditor::fMaxView() const
+{
+    const float nyq = (float) (0.5 * proc.currentSampleRate.load());
+    return juce::jmax (fMinView() * 4.f, juce::jmin ((float) juce::jlimit (1000, 48000, hzMaxSet), nyq));
+}
 void TitQEditor::reloadColours()
 {
+    hzMinSet = TitQProcessor::settingInt ("hzMin", 20);
+    hzMaxSet = TitQProcessor::settingInt ("hzMax", 21000);
     for (int i = 0; i < titq::kNumBands; ++i)
     {
         const auto c = TitQProcessor::settingStr ("col" + juce::String (i + 1), "");
@@ -1010,7 +1034,9 @@ void TitQEditor::setParamGesture (const juce::String& id, float v)
 void TitQEditor::resetBandParams (int b)
 {
     static const char* ids[] = { "on", "type", "freq", "gain", "q", "slope", "boost", "atten", "solo", "dyn", "dyndir", "range",
-                                 "thr", "ratio", "attack", "release", "knee", "scsrc", "scfree", "scfreq", "scq", "used" };
+                                 "thr", "ratio", "attack", "release", "knee", "scsrc", "scfree", "scfreq", "scq", "chmode",
+                                 "sp", "spthr", "spdepth", "spratio", "spknee", "spatt", "sprel", "spdens", "splo", "sphi", "sptilt", "spdir", "spsrc",
+                                 "spscfree", "spscfreq", "spscq", "used" };
     for (auto* id : ids)
         if (auto* p = proc.apvts.getParameter (pid (b, id)))
         {
@@ -1221,12 +1247,14 @@ juce::Rectangle<float> TitQEditor::scStrip() const
 float TitQEditor::freqToX (float f) const   // 20 Hz ... 21 kHz, escala logarítmica
 {
     const auto a = displayArea();
-    return a.getX() + a.getWidth() * std::log (juce::jlimit (20.f, kMaxFreq, f) / 20.f) / std::log (kMaxFreq / 20.f);
+    const float lo = fMinView(), hi = fMaxView();
+    return a.getX() + a.getWidth() * std::log (juce::jlimit (lo, hi, f) / lo) / std::log (hi / lo);
 }
 float TitQEditor::xToFreq (float x) const
 {
     const auto a = displayArea();
-    return 20.f * std::pow (kMaxFreq / 20.f, juce::jlimit (0.f, 1.f, (x - a.getX()) / a.getWidth()));
+    const float lo = fMinView(), hi = fMaxView();
+    return lo * std::pow (hi / lo, juce::jlimit (0.f, 1.f, (x - a.getX()) / a.getWidth()));
 }
 float TitQEditor::dbToY (float db) const    // simétrico: +R arriba, -R abajo
 {
@@ -1300,6 +1328,48 @@ void TitQEditor::emptyClick (juce::Point<float> pos)
         if (nb >= 0) lastCreateMs = juce::Time::getMillisecondCounter();
 }
 
+void TitQEditor::copyBands()
+{
+    uint32_t bits = multiSel;
+    if (bits == 0 && isBandUsed (selected)) bits = 1u << selected;
+    juce::XmlElement root ("TitQBands");
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        if (! (bits & (1u << b)) || ! isBandUsed (b)) continue;
+        auto* e = root.createNewChildElement ("Band");
+        const juce::String prefix = pid (b, "");
+        for (auto* p : proc.getParameters())
+            if (auto* ap = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
+                if (ap->paramID.startsWith (prefix)) e->setAttribute (ap->paramID.substring (prefix.length()), (double) p->getValue());
+    }
+    if (root.getNumChildElements() > 0) juce::SystemClipboard::copyTextToClipboard (root.toString());
+}
+
+void TitQEditor::pasteBands()
+{
+    auto xml = juce::XmlDocument::parse (juce::SystemClipboard::getTextFromClipboard());
+    if (xml == nullptr || ! xml->hasTagName ("TitQBands")) return;
+    uint32_t newSel = 0; int first = -1;
+    for (auto* e = xml->getFirstChildElement(); e != nullptr; e = e->getNextElement())
+    {
+        const int b = firstFreeBand();
+        if (b < 0) break;
+        resetBandParams (b);
+        for (int i = 0; i < e->getNumAttributes(); ++i)
+        {
+            const auto name = e->getAttributeName (i);
+            if (name == "used") continue;
+            if (auto* p = proc.apvts.getParameter (pid (b, name.toRawUTF8())))
+            {
+                p->beginChangeGesture(); p->setValueNotifyingHost ((float) e->getAttributeValue (i).getDoubleValue()); p->endChangeGesture();
+            }
+        }
+        setParamGesture (pid (b, "used"), 1.f);     // al final: el audio nunca ve una banda a medio configurar
+        newSel |= (1u << b); if (first < 0) first = b;
+    }
+    if (first >= 0) { multiSel = newSel; selectBand (first); updateEnabledStates(); repaint(); }
+}
+
 void TitQEditor::deleteSelection()
 {
     uint32_t bits = multiSel;
@@ -1312,6 +1382,8 @@ void TitQEditor::deleteSelection()
 bool TitQEditor::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey) { deleteSelection(); return true; }
+    if (k.getModifiers().isCommandDown() && (k.getKeyCode() == 'C' || k.getKeyCode() == 'c')) { copyBands(); return true; }
+    if (k.getModifiers().isCommandDown() && (k.getKeyCode() == 'V' || k.getKeyCode() == 'v')) { pasteBands(); return true; }
     {   // Ctrl/Cmd+Z deshace, Ctrl/Cmd+Y o Ctrl/Cmd+Mayús+Z rehace
         const int kc = k.getKeyCode(); const bool cmd = k.getModifiers().isCommandDown();
         if (cmd && (kc == 'Z' || kc == 'z'))
@@ -1546,7 +1618,7 @@ void TitQEditor::buildSpectrumPaths (const titspec::StereoSpectrum& sp, juce::Pa
     const int nb = sp.numBars(); if (nb < 2 || sp.sampleRate() <= 0.0) return;
     const auto& ed = sp.edges(); std::vector<float> sm = sp.smooth(); if (! specFft) titspec::toneSkirt (sm);   // tono puro aislado: vecinas con la caida de la referencia (solo dibujo)
     auto yOf = [&] (float db, double f) { const float v = db + 4.5f * (float) std::log2 (f / 1000.0);   // inclinacion 4.5 dB/oct
-                                          const float t = juce::jlimit (0.f, 1.f, (v + 100.f) / 85.f);   // -100 dB ... -15 dB
+                                          const float t = juce::jlimit (0.f, 1.f, (v + 100.f) / 112.f);   // -100 dB ... +12 dB: margen por arriba para que los picos no choquen con el borde (independiente de la escala de dB del ecualizador)
                                           return bottom - t * disp.getHeight(); };
     if (specFft)
     {
@@ -1634,6 +1706,7 @@ void TitQEditor::paint (juce::Graphics& g)
     for (int i = 0; i < kNumFreqLabels; ++i)
     {
         const float f = kFreqLabels[i];
+        if (f < fMinView() * 0.999f || f > fMaxView() * 1.001f) continue;
         const float x = freqToX (f);
         const float w = 30.f * s;
         const int y = (int) (disp.getBottom() - 15.f * s), h = (int) (13.f * s);

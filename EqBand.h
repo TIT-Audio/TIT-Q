@@ -270,6 +270,46 @@ inline int cutPrototype (double slopeDbOct, CutSec* out) noexcept
     return 8;
 }
 
+// Cortes de 96 a 120 dB/oct: Butterworth de orden N = slope/6 (16..20) interpolado sección a sección entre N y N+1 (10 secciones como máximo).
+// En 96 dB/oct coincide exactamente con la tabla de arriba (Butterworth de orden 16).
+inline int cutPrototypeSteep (double slopeDbOct, CutSec* out) noexcept
+{
+    const double sc = std::clamp (slopeDbOct, 96.0, 120.0) / 6.0;
+    const int N = std::min (19, (int) std::floor (sc));
+    const double t = sc - N;
+    const CutSec neutral { 1000.0, 0.7071 };
+    CutSec a[10], b[10], ta[10], tb[10];
+    for (int i = 0; i < 10; ++i) a[i] = b[i] = neutral;
+    const int na = butterSections (N, ta), nb = butterSections (N + 1, tb);
+    for (int i = 0; i < na; ++i) a[10 - na + i] = ta[i];
+    for (int i = 0; i < nb; ++i) b[10 - nb + i] = tb[i];
+    for (int i = 0; i < 10; ++i)
+        out[i] = { std::exp ((1.0 - t) * std::log (a[i].w0) + t * std::log (b[i].w0)),
+                   std::exp ((1.0 - t) * std::log (a[i].q)  + t * std::log (b[i].q)) };
+    // calibración: -3 dB exactos en fc
+    auto gain2 = [&] (double kappa)
+    {
+        double p = 1.0;
+        for (int i = 0; i < 10; ++i)
+        {
+            const double w0 = kappa * out[i].w0, d = w0 * w0 - 1.0, e = w0 / out[i].q;
+            p *= (w0 * w0 * w0 * w0) / (d * d + e * e);
+        }
+        return p;
+    };
+    double lo = std::log (0.2), hi = std::log (5.0);
+    for (int it = 0; it < 40; ++it) { const double mid = 0.5 * (lo + hi); if (gain2 (std::exp (mid)) < 0.5) lo = mid; else hi = mid; }
+    const double kappa = std::exp (0.5 * (lo + hi));
+    for (int i = 0; i < 10; ++i) out[i].w0 *= kappa;
+    return 10;
+}
+
+// Cualquier pendiente de corte (6..120 dB/oct): hasta 96 la tabla, por encima el Butterworth interpolado.
+inline int cutPrototypeAny (double slopeDbOct, CutSec* out) noexcept
+{
+    return slopeDbOct > 96.0 ? cutPrototypeSteep (slopeDbOct, out) : cutPrototype (slopeDbOct, out);
+}
+
 // AP TIT: Q proporcional a |ganancia|, interpolación cúbica monótona (PCHIP).
 // Fuera de 2.10..12.00 dB se extrapola con la pendiente del extremo; las ganancias negativas usan su magnitud.
 inline double apTitQ (double gainDb) noexcept
@@ -407,8 +447,8 @@ public:
             case LowCut:
             case HighCut:
             {
-                CutSec secs[8];
-                const int cnt = cutPrototype ((double) s.slope, secs);
+                CutSec secs[10];
+                const int cnt = cutPrototypeAny ((double) s.slope, secs);
                 const double C = 1.0 / std::tan (kPi * f / fs);          // pre-warp global en fc
                 for (int k = 0; k < cnt; ++k)
                     add (Biquad::cutSection (C, secs[k].w0, secs[k].q, s.type == LowCut));

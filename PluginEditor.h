@@ -12,7 +12,9 @@ public:
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
     void emptyClick (juce::Point<float> pos);   // clic sin arrastre en una zona vacía: crea una banda (o la zona de 2 clics)
-    void deleteSelection();                     // borra las bandas seleccionadas con el recuadro (o la banda activa)
+    void deleteSelection();
+    void copyBands();                           // copia las bandas seleccionadas al portapapeles (texto), para pegarlas en otra instancia
+    void pasteBands();                          // pega las bandas del portapapeles en las primeras bandas libres                     // borra las bandas seleccionadas con el recuadro (o la banda activa)
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -167,6 +169,9 @@ private:
     int dragBand = -1;
     // selección con recuadro (arrastrar en una zona vacía) y selección múltiple (Mayús/Ctrl + clic en un nodo)
     int histTick = 0;
+    int hzMinSet = 20, hzMaxSet = 21000;       // rango de frecuencias de la gráfica (Ajustes)
+    float fMinView() const;
+    float fMaxView() const;
     uint32_t multiSel = 0;                       // bit b = banda b seleccionada
     bool marqueeActive = false, marqueeMoved = false, marqueeAdd = false;
     juce::Point<float> marqueeStart, marqueeNow;
