@@ -109,6 +109,7 @@ private:
     bool isBandOn (int band) const;        // creada y encendida
     bool isDynActive (int band) const;
     bool isFreeScOn (int band) const;
+    bool scFreeActive (juce::String& fId, juce::String& qId) const;   // sidechain libre de la dinamica o del SP de la banda activa (el de la dinamica manda)
     int  firstFreeBand() const;            // primera banda libre (creación secuencial 1..32)
     float dbRange() const;
     // colores de las sombras dinámicas por banda (ajustables en Settings, como en TIT MB)
@@ -229,7 +230,8 @@ private:
     bool marqueeActive = false, marqueeMoved = false, marqueeAdd = false;
     juce::Point<float> marqueeStart, marqueeNow;
     float dragStartY = 0.f, dragBoost0 = 0.f;   // BOOBTEC: arrastrar el nodo arriba/abajo mueve el control Boost (BOOB)
-    bool dragSc = false;
+    bool dragSc = false; float dragScY0 = 0.f, dragScQ0 = 1.f; juce::String dragScF, dragScQid;
+    bool meterOn = true; juce::TextButton meterBtn { "M" };
     // cache de curvas: se recalculan en el temporizador (y solo si la banda cambio), no en cada repintado
     struct CurveSig { titq::BandSettings live, still, full; double scL = 0, scS = 0, scF = 0; bool valid = false; };
     std::array<CurveSig, titq::kNumBands> curveSig;

@@ -64,6 +64,7 @@ public:
     // cuánto está actuando la dinámica en cada banda (0..1); la interfaz lo lee para mover la curva
     std::array<std::atomic<float>, titq::kNumBands> dynAmount {};
     // analizador FFT (entrada y salida) y estado de la entrada de sidechain externa
+    std::atomic<bool> analyzerOn { true };           // boton M: con el medidor apagado no se alimenta el analizador (ahorra CPU)
     titspec::StereoFeed analyzerPre, analyzerPost;   // el motor calibrado (igual que TIT METER) corre en la interfaz
     std::atomic<bool> extScActive { false };
 

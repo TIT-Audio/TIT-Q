@@ -555,6 +555,13 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
         specModeBtn.setButtonText (specFft ? "FFT" : "RTA"); specModeBtn.setTooltip (tr ("Analizador: FFT (curva) o RTA (barritas)", "Analyzer: FFT (curve) or RTA (bars)"));
         specModeBtn.onClick = [this] { specFft = ! specFft; specModeBtn.setButtonText (specFft ? "FFT" : "RTA"); repaint(); };
         addAndMakeVisible (specModeBtn);
+        meterOn = TitQProcessor::settingInt ("meterOn", 1) == 1;
+        proc.analyzerOn.store (meterOn);
+        meterBtn.setClickingTogglesState (true); meterBtn.setToggleState (meterOn, juce::dontSendNotification);
+        meterBtn.setTooltip (tr ("M: enciende o apaga el medidor (FFT/RTA). Apagado ahorra CPU en ordenadores modestos", "M: turn the meter (FFT/RTA) on or off. Off saves CPU on low-end computers"));
+        meterBtn.onClick = [this] { meterOn = meterBtn.getToggleState(); proc.analyzerOn.store (meterOn); TitQProcessor::setSettingInt ("meterOn", meterOn ? 1 : 0); specModeBtn.setVisible (meterOn); repaint(); };
+        specModeBtn.setVisible (meterOn);
+        addAndMakeVisible (meterBtn);
     }
     settingsBtn.onClick = [this] { openSettings(); };
     addAndMakeVisible (settingsBtn);
@@ -1526,7 +1533,7 @@ void TitQEditor::timerCallback()
     // analizador FFT a 30 Hz con suavizado (sube rápido, baja más despacio)
     ++tick;
     const bool specTick = (tick & 1) == 0;                       // el espectro se actualiza a 30 Hz (como TIT METER); las curvas y el ratón, a 60 Hz
-    if (specTick)
+    if (specTick && meterOn)
     {
         const double sr = proc.currentSampleRate.load();
         if (sr != specFs) { specFs = sr; specPre.prepare (sr); specPost.prepare (sr); }
@@ -1537,6 +1544,7 @@ void TitQEditor::timerCallback()
         buildSpectrumPaths (specPost, spLinePost, spFillPost);
     }
 
+    if (! meterOn && specTick && ! spLinePre.isEmpty()) { spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); }
     if ((tick % 60) == 0) reloadColours();   // recoge los cambios de colores hechos en Settings
     updateEnabledStates();
     if (specTick || curveDirty || isMouseButtonDownAnywhere())
@@ -1550,12 +1558,22 @@ juce::Rectangle<float> TitQEditor::displayArea() const
     const float s = (float) scale;
     return { 40.f * s, 50.f * s, 1020.f * s, 508.f * s };
 }
+bool TitQEditor::scFreeActive (juce::String& fId, juce::String& qId) const
+{
+    if (! isBandUsed (selected)) return false;
+    if (isFreeScOn (selected)) { fId = pid (selected, "scfreq"); qId = pid (selected, "scq"); return true; }
+    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+    if (! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f && proc.apvts.getRawParameterValue (pid (selected, "spscfree"))->load() > 0.5f)
+    { fId = pid (selected, "spscfreq"); qId = pid (selected, "spscq"); return true; }
+    return false;
+}
+
 juce::Rectangle<float> TitQEditor::scStrip() const
 {
     const float s = (float) scale;
     const auto d = displayArea();
-    const float yb = barRect.isEmpty() ? d.getBottom() - 36.f * s : (float) barRect.getY() - 22.f * s;   // justo encima del panel
-    return { d.getX(), yb, d.getWidth(), 16.f * s };
+    const float yb = (barRect.isEmpty() ? d.getBottom() - 12.f * s : (float) barRect.getY() - 6.f * s) - 56.f * s;   // zona de la curva de escucha, justo encima del panel
+    return { d.getX(), yb, d.getWidth(), 56.f * s };
 }
 float TitQEditor::freqToX (float f) const   // 20 Hz ... 21 kHz, escala logarítmica
 {
@@ -1738,7 +1756,7 @@ bool TitQEditor::curveHover (juce::Point<float> p, juce::Point<float>& snapped) 
     const auto d = displayArea();
     if (! d.contains (p) || dragBand >= 0 || dragRangeBand >= 0 || dragSc) return false;
     if (! panelRect.isEmpty() && panelRect.contains (p.toInt())) return false;
-    if (isBandUsed (selected) && isFreeScOn (selected) && scStrip().contains (p)) return false;
+    if (juce::String fI, qI; scFreeActive (fI, qI) && scStrip().contains (p)) return false;
     if (findNode (p) >= 0 || findDynCurve (p) >= 0) return false;
     float yc = 0.f;
     if (! curveAtX (p.x, yc)) return false;
@@ -1847,11 +1865,13 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
     // barra inferior del sidechain libre: botón On/Off y arrastre de la frecuencia de escucha
     if (isBandUsed (selected))
     {
-        if (scStrip().contains (e.position) && isFreeScOn (selected))
+        juce::String fId, qId;
+        if (scFreeActive (fId, qId) && scStrip().contains (e.position))
         {
-            dragSc = true;
-            proc.apvts.getParameter (pid (selected, "scfreq"))->beginChangeGesture();
-            setParam (pid (selected, "scfreq"), xToFreq (e.position.x));
+            dragSc = true; dragScY0 = e.position.y; dragScQ0 = proc.apvts.getRawParameterValue (qId)->load(); dragScF = fId; dragScQid = qId;
+            proc.apvts.getParameter (fId)->beginChangeGesture();
+            proc.apvts.getParameter (qId)->beginChangeGesture();
+            setParam (fId, xToFreq (e.position.x));
             return;
         }
     }
@@ -1967,7 +1987,13 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         repaint (displayArea().toNearestInt().expanded (4));
         return;
     }
-    if (dragSc) { setParam (pid (selected, "scfreq"), xToFreq (e.position.x)); return; }
+    if (dragSc)
+    {   // curva de escucha del sidechain libre: horizontal = frecuencia, vertical = Q (arriba, mas estrecha)
+        setParam (dragScF, xToFreq (e.position.x));
+        setParam (dragScQid, dragScQ0 * std::pow (2.f, (dragScY0 - e.position.y) / (28.f * (float) scale)));
+        repaint (displayArea().toNearestInt().expanded (4));
+        return;
+    }
     if (dragBand < 0) return;
     const float f00 = proc.apvts.getRawParameterValue (pid (dragBand, "freq"))->load(), g00 = proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load();
     const int type0 = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
@@ -2021,7 +2047,10 @@ void TitQEditor::mouseUp (const juce::MouseEvent& e)
         return;
     }
     if (dragSc)
-        proc.apvts.getParameter (pid (selected, "scfreq"))->endChangeGesture();
+    {
+        proc.apvts.getParameter (dragScF)->endChangeGesture();
+        proc.apvts.getParameter (dragScQid)->endChangeGesture();
+    }
     if (dragBand >= 0)
     {
         proc.apvts.getParameter (pid (dragBand, "freq"))->endChangeGesture();
@@ -2092,10 +2121,10 @@ int TitQEditor::createZoneBand (juce::Point<float> pos, int zi)
 void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
     // rueda sobre la barra del sidechain libre: ajusta la Q (anchura) de la banda de escucha
-    if (isBandUsed (selected) && scStrip().contains (e.position) && isFreeScOn (selected))
+    if (juce::String fId, qId; scFreeActive (fId, qId) && scStrip().contains (e.position))
     {
-        const float q = proc.apvts.getRawParameterValue (pid (selected, "scq"))->load();
-        setParam (pid (selected, "scq"), q * std::exp (w.deltaY * 1.5f));
+        const float q = proc.apvts.getRawParameterValue (qId)->load();
+        setParam (qId, q * std::exp (w.deltaY * 1.5f));
         return;
     }
 
@@ -2249,34 +2278,34 @@ void TitQEditor::paint (juce::Graphics& g)
         g.strokePath (spLinePost, juce::PathStrokeType (1.2f * s));
     }
 
-    // barra del sidechain libre
-    if (isBandUsed (selected))
+    // curva de escucha del sidechain libre (como Pro-Q): filtro paso banda que se ve y se arrastra (horizontal = frecuencia, vertical = Q, rueda = Q)
+    if (juce::String fId, qId; scFreeActive (fId, qId))
     {
         const auto strip = scStrip();
-        const bool freeOn = isFreeScOn (selected);
-
-        if (freeOn)
+        const double f0 = (double) proc.apvts.getRawParameterValue (fId)->load();
+        const double q  = juce::jmax (0.1, (double) proc.apvts.getRawParameterValue (qId)->load());
+        const float base = strip.getBottom(), hh = strip.getHeight() - 8.f * s;
+        const int n = 160;
+        juce::Path line, fillP;
+        for (int i = 0; i <= n; ++i)
         {
-            g.setColour (juce::Colours::black.withAlpha (0.35f));
-            g.fillRoundedRectangle (strip, 3.f * s);
+            const float x = disp.getX() + disp.getWidth() * (float) i / (float) n;
+            const double f = xToFreq (x);
+            const double u = q * (f / f0 - f0 / f);
+            const float mag = (float) (1.0 / std::sqrt (1.0 + u * u));
+            const float y = base - mag * hh;
+            if (i == 0) { line.startNewSubPath (x, y); fillP.startNewSubPath (x, base); fillP.lineTo (x, y); } else { line.lineTo (x, y); fillP.lineTo (x, y); }
         }
-
-        if (freeOn)
-        {
-            const double f  = (double) proc.apvts.getRawParameterValue (pid (selected, "scfreq"))->load();
-            const double q  = (double) proc.apvts.getRawParameterValue (pid (selected, "scq"))->load();
-            const double bwOct = 2.0 * std::asinh (1.0 / (2.0 * q)) / std::log (2.0);
-            const float xLo = freqToX ((float) (f * std::pow (2.0, -bwOct * 0.5)));
-            const float xHi = freqToX ((float) (f * std::pow (2.0, bwOct * 0.5)));
-            const float xC  = freqToX ((float) f);
-
-            g.setColour (kPink.withAlpha (0.5f));
-            g.fillRoundedRectangle (juce::Rectangle<float> (xLo, strip.getY(), juce::jmax (4.f * s, xHi - xLo), strip.getHeight()), 3.f * s);
-            g.setColour (kPink2);
-            g.drawVerticalLine ((int) xC, strip.getY(), strip.getBottom());
-            g.setColour (kPink2.withAlpha (0.35f));
-            g.drawVerticalLine ((int) xC, disp.getY(), strip.getY());
-        }
+        fillP.lineTo (disp.getRight(), base); fillP.closeSubPath();
+        const auto col = bandColour (selected);
+        { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (disp.toNearestInt());
+          g.setColour (col.withAlpha (0.20f)); g.fillPath (fillP);
+          g.setColour (col.withAlpha (0.9f)); g.strokePath (line, juce::PathStrokeType (1.5f * s)); }
+        const float xc = freqToX ((float) f0), yc = base - hh;
+        g.setColour (juce::Colours::black.withAlpha (0.6f)); g.fillEllipse (xc - 8.f * s, yc - 8.f * s, 16.f * s, 16.f * s);
+        g.setColour (col); g.drawEllipse (xc - 8.f * s, yc - 8.f * s, 16.f * s, 16.f * s, 1.6f * s);
+        g.setColour (juce::Colours::white); g.setFont (juce::Font (juce::FontOptions (8.5f * s, juce::Font::bold)));
+        g.drawText ("SC", juce::Rectangle<float> (xc - 8.f * s, yc - 8.f * s, 16.f * s, 16.f * s), juce::Justification::centred);
     }
 
     // curva total EN VIVO + curva "fantasma" con la dinámica en reposo (evaluadas a la frecuencia de muestreo real del filtrado)
@@ -2519,6 +2548,7 @@ void TitQEditor::resized()
         widthLbl.setBounds (x0, y, S (46), h);            widthSlider.setBounds (x0 + S (48), y, S (170), h);
         laLbl.setBounds (x0 + S (236), y, S (46), h);     laSlider.setBounds (x0 + S (284), y, S (170), h);
     }
+    { const auto d = displayArea(); meterBtn.setBounds ((int) d.getRight() - S (24), (int) d.getBottom() + S (8), S (22), S (18)); }
     { const auto d = displayArea(); specModeBtn.setBounds ((int) d.getX() + S (10), (int) d.getY() + S (10), S (48), S (22)); }
     eqPresetBox.setBounds (S (664), S (12), S (136), S (26));
     eqSaveBtn.setBounds   (S (804), S (12), S (58),  S (26));

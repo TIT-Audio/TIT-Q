@@ -413,7 +413,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     if (extAvailable) sc = getBusBuffer (buffer, true, 1);
 
     // analizador: señal de entrada (pre)
-    analyzerPre.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
+    if (analyzerOn.load (std::memory_order_relaxed)) analyzerPre.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
     {   // lookahead: si cambia, se vacía el retardo y se avisa del cambio de latencia
         const int laNew = juce::jlimit (0, kLaRing - 16, juce::roundToInt (laParam->load() * 0.001 * currentSampleRate.load()));
         if (laNew != laCur) { laCur = laNew; for (auto& r : laRing) r.fill (0.f); laLatency.store (laNew); triggerAsyncUpdate(); }
@@ -507,7 +507,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         runSpectral (main, numCh, total, extAvailable ? &sc : nullptr);
         applyWidth (main, numCh, total);
     applyAutoGain (main, numCh, total, newOutGain);
-        analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
+        if (analyzerOn.load (std::memory_order_relaxed)) analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
         return;
     }
 
@@ -567,7 +567,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     applyAutoGain (main, numCh, total, newOutGain);
 
     // analizador: señal de salida (post)
-    analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
+    if (analyzerOn.load (std::memory_order_relaxed)) analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
 }
 
 juce::AudioProcessorEditor* TitQProcessor::createEditor() { return new TitQEditor (*this); }
