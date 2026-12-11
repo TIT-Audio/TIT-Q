@@ -1783,6 +1783,13 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
         }
         return;
     }
+    if (hit < 0 && displayArea().contains (e.position) && (e.mods.isShiftDown() || e.mods.isCommandDown()))
+    {   // Mayús/Ctrl + arrastrar: recuadro de selección también sobre la curva (añade a la selección)
+        marqueeActive = true; marqueeMoved = false; marqueeAdd = true;
+        marqueeStart = marqueeNow = e.position;
+        grabKeyboardFocus();
+        return;
+    }
     if (hit < 0 && displayArea().contains (e.position))
     {
         juce::Point<float> sp;
@@ -1859,6 +1866,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
     }
     if (dragSc) { setParam (pid (selected, "scfreq"), xToFreq (e.position.x)); return; }
     if (dragBand < 0) return;
+    const float f00 = proc.apvts.getRawParameterValue (pid (dragBand, "freq"))->load(), g00 = proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load();
     const int type0 = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
     { double fl = 20.0, fh = 1.0e9; double xf = xToFreq (e.position.x); if (shelfFreqLimits (type0, fl, fh)) xf = juce::jlimit (fl, fh, xf); if (type0 == BOOBTEC) xf = boobtecSnap (xf); else if (type0 == BOOBTECHigh) xf = boobHighSnap (xf); if (! dragFreqLocked) setParam (pid (dragBand, "freq"), (float) xf); }
     const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
@@ -1870,6 +1878,22 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
     }
     else if (isBoobtec (type))   // BOOBTEC: arriba/abajo = control Boost (BOOB), 0..10; 1/4 de la altura del grafico = recorrido completo
         setParam (pid (dragBand, "boost"), juce::jlimit (0.f, 10.f, dragBoost0 + (dragStartY - e.position.y) / (displayArea().getHeight() * 0.25f) * 10.f));
+    // seleccion multiple: las demas bandas seleccionadas se mueven con la misma variacion (proporcion en frecuencia, dB en ganancia)
+    if (multiSel & (1u << dragBand))
+    {
+        const float f1 = proc.apvts.getRawParameterValue (pid (dragBand, "freq"))->load(), g1 = proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load();
+        const double ratio = f00 > 0.f ? (double) f1 / f00 : 1.0;
+        const float dg = g1 - g00;
+        if (std::abs (ratio - 1.0) > 1e-9 || std::abs (dg) > 1e-6f)
+            for (int b = 0; b < kNumBands; ++b)
+            {
+                if (b == dragBand || ! (multiSel & (1u << b)) || ! isBandUsed (b) || ! isBandOn (b)) continue;
+                const int tb = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+                if (isBoobtec (tb)) continue;
+                if (! dragFreqLocked) setParam (pid (b, "freq"), (float) juce::jlimit (20.0, 20000.0, proc.apvts.getRawParameterValue (pid (b, "freq"))->load() * ratio));
+                if (nodeIsDraggableInGain (tb) && std::abs (dg) > 1e-6f) setParam (pid (b, "gain"), proc.apvts.getRawParameterValue (pid (b, "gain"))->load() + dg);
+            }
+    }
 }
 
 void TitQEditor::mouseUp (const juce::MouseEvent& e)
@@ -1889,7 +1913,7 @@ void TitQEditor::mouseUp (const juce::MouseEvent& e)
             multiSel = sel;
             if (first >= 0) selectBand (first);
         }
-        else multiSel = 0;                             // clic suelto en vacío: se quita la selección múltiple (la banda se crea en la curva o con doble clic)
+        else if (! marqueeAdd) multiSel = 0;           // clic suelto en vacío: se quita la selección múltiple (la banda se crea en la curva o con doble clic)
         repaint();
         return;
     }
