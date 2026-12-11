@@ -48,7 +48,7 @@ inline void titSkyShape (double gainDb, double& fMul, double& q) noexcept
 constexpr double kBoobtecDbPerStep    = 1.66;  // mando BOOB 0..10 -> 0..16.6 dB
 constexpr double kBoobtecAttDbPerStep = 2.04;  // mando ATTIT 0..10 -> 0..-20.4 dB
 constexpr double kBoobtecBoostQ = 0.445, kBoobtecAttQ = 0.43, kBoobtecBellQ = 0.73;
-// BOOBTEC High (banda de agudos): modelo medido contra el original (ruido rosa); los giros intermedios de Boost y Atten se suponen lineales en dB.
+// BOOBTEC High (banda de agudos): modelo medido contra el original (ruido rosa); incluye curvas de los mandos y la interaccion Boost+Atten.
 constexpr double kBoobHighSteps[7] = { 3000.0, 4000.0, 5000.0, 8000.0, 10000.0, 12000.0, 16000.0 };
 constexpr double kBoobHighAttSteps[3] = { 5000.0, 10000.0, 20000.0 };
 constexpr double kBoobHighDbPerStep = 1.6, kBoobHighAttDbPerStep = 2.0;   // solo para colocar el nodo en el grafico
@@ -72,6 +72,19 @@ inline double boobHighInterp (const double* y, double bw) noexcept
         if (bw <= kBoobHighBwKnots[i + 1])
             return y[i] + (bw - kBoobHighBwKnots[i]) / (kBoobHighBwKnots[i + 1] - kBoobHighBwKnots[i]) * (y[i + 1] - y[i]);
     return y[5];
+}
+// Curvas de los mandos (posicion 0..10 -> fraccion del efecto a tope), medidas arrastrando cada mando una distancia conocida
+constexpr double kBoobHighBoostX[5]   = { 0.0, 2.5, 5.0, 7.5, 10.0 };
+constexpr double kBoobHighBoostY[5]   = { 0.0, 0.10, 0.35, 0.72, 1.0 };       // el punto 2.5 es estimado
+constexpr double kBoobHighAttX[6]     = { 0.0, 2.05, 4.1, 6.1, 7.5, 10.0 };
+constexpr double kBoobHighAttY[6]     = { 0.0, 0.069, 0.233, 0.373, 0.59, 1.0 };
+template <int N>
+inline double boobHighTaper (const double (&x)[N], const double (&y)[N], double v) noexcept
+{
+    v = std::clamp (v, 0.0, 10.0);
+    for (int i = 0; i < N - 1; ++i)
+        if (v <= x[i + 1]) return y[i] + (v - x[i]) / (x[i + 1] - x[i]) * (y[i + 1] - y[i]);
+    return y[N - 1];
 }
 inline int boobHighIndex (double f) noexcept
 {
@@ -345,21 +358,24 @@ public:
             }
             case BOOBTECHigh:
             {
-                const double bn = std::clamp ((double) s.boost * dyn / 10.0, 0.0, 1.0);
-                const double an = std::clamp ((double) s.atten * dyn / 10.0, 0.0, 1.0);
-                if (bn > 0.0)
+                const double bv = std::clamp ((double) s.boost * dyn, 0.0, 10.0), av = std::clamp ((double) s.atten * dyn, 0.0, 10.0);
+                const double bf = boobHighTaper (kBoobHighBoostX, kBoobHighBoostY, bv), af = boobHighTaper (kBoobHighAttX, kBoobHighAttY, av);
+                const int a = boobHighAttIndex (s.slope);
+                double fc = 1000.0, gB = 0.0;
+                if (bf > 0.0)
                 {
                     const double bw = boobHighBandwidth (q);
                     const int i = boobHighIndex (f);
                     const double mix = std::min (bw / 4.6, 1.0);
-                    const double fc = kBoobHighCentreSharp[i] + mix * (kBoobHighCentreBroad[i] - kBoobHighCentreSharp[i]);
-                    add (Biquad::peak (fs, std::clamp (fc, 20.0, nyq), boobHighInterp (kBoobHighBwQ, bw), bn * boobHighInterp (kBoobHighBwGain, bw)));
+                    fc = kBoobHighCentreSharp[i] + mix * (kBoobHighCentreBroad[i] - kBoobHighCentreSharp[i]);
+                    gB = bf * boobHighInterp (kBoobHighBwGain, bw);
+                    add (Biquad::peak (fs, std::clamp (fc, 20.0, nyq), boobHighInterp (kBoobHighBwQ, bw), gB));
                 }
-                if (an > 0.0)
-                {
-                    const int a = boobHighAttIndex (s.slope);
-                    add (Biquad::highShelf (fs, std::clamp (kBoobHighAttCorner[a], 20.0, nyq), kBoobHighAttQ, -an * kBoobHighAttDb10[a]));
-                }
+                if (af > 0.0)
+                    add (Biquad::highShelf (fs, std::clamp (kBoobHighAttCorner[a], 20.0, nyq), kBoobHighAttQ, -af * kBoobHighAttDb10[a]));
+                // con Boost y Atten a la vez el original no suma sin mas: la zona del pico queda mas alta (medido: ~+25 % del pico con ambos a tope)
+                if (bf > 0.0 && af > 0.0)
+                    add (Biquad::peak (fs, std::clamp (fc * 1.1, 20.0, nyq), 1.0, 0.25 * gB * af));
                 break;
             }
             default: break;
