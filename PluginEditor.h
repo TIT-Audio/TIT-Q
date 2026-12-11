@@ -242,7 +242,7 @@ private:
     int cacheSteps = 0; double cacheFs = 0.0, cacheFMin = 0.0, cacheFMax = 0.0; float cacheW = 0.f;
     bool curveAtX (float x, float& yOut) const;                                    // y de la curva total en una x de la grafica
     bool curveHover (juce::Point<float> p, juce::Point<float>& snapped) const;     // el puntero esta cerca de la curva (se ve el circulito)
-    bool hoverOn = false; juce::Point<float> hoverPt;
+    bool hoverOn = false; juce::Point<float> hoverPt; int hoverNode = -1;
     juce::Image bgCache;
     float cacheRangeDb = -1.f; double cacheViewMin = 0.0, cacheViewMax = 0.0; int cacheLang = -1;
     juce::Path spLinePre, spFillPre, spLinePost, spFillPost;

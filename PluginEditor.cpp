@@ -1767,6 +1767,8 @@ bool TitQEditor::curveHover (juce::Point<float> p, juce::Point<float>& snapped) 
 
 void TitQEditor::mouseMove (const juce::MouseEvent& e)
 {
+    { const int hn = (barRect.contains (e.getPosition()) || drawerRect.contains (e.getPosition())) ? -1 : findNode (e.position);
+      if (hn != hoverNode) { hoverNode = hn; repaint (displayArea().toNearestInt().expanded (4)); } }
     juce::Point<float> sp;
     const bool on = ! e.mods.isAltDown() && curveHover (e.position, sp);
     if (on != hoverOn || (on && sp != hoverPt))
@@ -1781,7 +1783,7 @@ void TitQEditor::mouseMove (const juce::MouseEvent& e)
 
 void TitQEditor::mouseExit (const juce::MouseEvent&)
 {
-    if (hoverOn) { hoverOn = false; repaint (displayArea().toNearestInt().expanded (4)); }
+    if (hoverOn || hoverNode >= 0) { hoverOn = false; hoverNode = -1; repaint (displayArea().toNearestInt().expanded (4)); }
 }
 
 int TitQEditor::findDynCurve (juce::Point<float> p) const
@@ -2500,6 +2502,30 @@ void TitQEditor::paint (juce::Graphics& g)
             g.drawFittedText (txt, kc.second.translated (1, 1), juce::Justification::centred, 1, 0.7f);
             g.setColour (hot ? juce::Colours::white : juce::Colour (0xffffd0e8).withAlpha (0.85f));
             g.drawFittedText (txt, kc.second, juce::Justification::centred, 1, 0.7f);
+        }
+    }
+
+    // mini ventana junto al nodo (como Pro-Q): frecuencia, ganancia y Q de la banda al pasar el raton o arrastrarla
+    {
+        const int pb = dragBand >= 0 ? dragBand : hoverNode;
+        if (pb >= 0 && isBandUsed (pb) && dragRangeBand < 0 && ! marqueeActive)
+        {
+            const auto st = proc.readBandSettings (pb);
+            const auto np = nodePosition (pb);
+            juce::String l1 = (st.freq >= 1000.f ? juce::String (st.freq / 1000.f, 2) + " kHz" : juce::String (st.freq, 1) + " Hz");
+            juce::String l2 = typeHasNoGain (st.type) ? juce::String() : (juce::String (st.gain, 2) + " dB");
+            juce::String l3 = "Q: " + juce::String (st.q, 3);
+            if (isBoobtec (st.type)) { l2 = "BOOB " + juce::String (st.boost, 1); l3 = "ATTIT " + juce::String (st.atten, 1); }
+            const int lines = l2.isEmpty() ? 2 : 3;
+            const float w = 92.f * s, lh = 14.f * s, hgt = lines * lh + 8.f * s;
+            float bx = juce::jlimit (disp.getX() + 4.f, disp.getRight() - w - 4.f, np.x - w * 0.5f);
+            float by = np.y + 20.f * s; if (by + hgt > disp.getBottom() - 4.f) by = np.y - 20.f * s - hgt;
+            const auto box = juce::Rectangle<float> (bx, by, w, hgt);
+            g.setColour (juce::Colour (0xff0a0207).withAlpha (0.82f)); g.fillRoundedRectangle (box, 6.f * s);
+            g.setColour (bandColour (pb).withAlpha (0.9f));            g.drawRoundedRectangle (box, 6.f * s, 1.f);
+            g.setFont (juce::Font (juce::FontOptions (10.5f * s, juce::Font::bold)));
+            g.setColour (juce::Colours::white);
+            int ln = 0; for (const auto& t : { l1, l2, l3 }) { if (t.isEmpty()) continue; g.drawText (t, box.withTrimmedTop (4.f * s + ln * lh).withHeight (lh), juce::Justification::centred); ++ln; }
         }
     }
 
