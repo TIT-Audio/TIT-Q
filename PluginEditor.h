@@ -169,6 +169,15 @@ private:
     int dragBand = -1;
     // selección con recuadro (arrastrar en una zona vacía) y selección múltiple (Mayús/Ctrl + clic en un nodo)
     int histTick = 0;
+    // anchura estéreo y lookahead, piano y "spectrum grab"
+    juce::Slider widthSlider, laSlider;
+    juce::Label widthLbl, laLbl;
+    std::unique_ptr<SliderAtt> widthAtt, laAtt;
+    juce::ToggleButton pianoBtn { "Piano" };
+    bool showPiano = false, dragFreqLocked = false, dragPiano = false;
+    juce::Rectangle<float> pianoRect() const;
+    double pianoSnap (double f) const;           // frecuencia de la nota más cercana
+    double spectrumPeakNear (double f) const;    // frecuencia del pico del espectro cerca de f (1/3 de octava a cada lado)
     int hzMinSet = 20, hzMaxSet = 21000;       // rango de frecuencias de la gráfica (Ajustes)
     float fMinView() const;
     float fMaxView() const;

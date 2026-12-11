@@ -12,6 +12,8 @@
 - Every band is drawn with its own translucent coloured fill (its curve against the 0 dB line); the selected band is brighter. Drag a box over empty space to select several bands (Shift/Ctrl + click adds or removes one, Ctrl+A selects all) and press Delete to remove them all at once. A plain click on empty space still creates a band.
 - **Undo / Redo** (buttons or Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z; history of up to 300 steps while the editor is open), **A/B** with copy to the other slot, and **Auto Gain** (matches the output level to the input level so you compare at equal loudness; off by default, and Settings can make it start on).
 - Copy / paste bands between instances (Ctrl+C / Ctrl+V or the "..." menu; goes through the system clipboard). Settings: minimum and maximum frequency shown in the graph.
+- Dynamics extras: **lookahead** (0-20 ms; the detectors see the signal before it is processed, latency is reported), a band can take its detector from **another band's dynamic activity** (SC: Band N), and a global **stereo width** control (0-200 %).
+- **Spectrum grab**: Alt + click on the graph creates a bell at the nearest spectrum peak; drag up or down to boost or cut it. **Piano**: an optional keyboard under the graph; click a key to put the active band on that note.
 - Display: dB scale from ±3 to ±30 (fixed or growing while you drag), FFT or RTA analyser; startup scale and analyser are set in Settings.
 - Stereo, Mid/Side or L/R processing, solo per band, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
 - Clean start: no bands. One click on an empty part of the graph creates a band in the first free slot; double-click switches it on or off. A click at the very low end creates a high-pass; at the high end, a low-pass.

@@ -29,6 +29,8 @@ TitQProcessor::TitQProcessor()
     osParam  = apvts.getRawParameterValue ("os");
     outParam = apvts.getRawParameterValue ("out");
     agParam  = apvts.getRawParameterValue ("autogain");
+    laParam  = apvts.getRawParameterValue ("lookahead");
+    widthParam = apvts.getRawParameterValue ("width");
     if (settingInt ("autogain", 0) == 1) apvts.getParameter ("autogain")->setValue (1.f);   // Ajustes: autogain encendido al crear una instancia nueva
     phaseParam = apvts.getRawParameterValue ("phase");
     lpqParam   = apvts.getRawParameterValue ("lpq");
@@ -145,59 +147,73 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
 
         if (dynOn)
         {
-            // ---- detector ----
-            // frecuencia de escucha: la de la banda, o libre (desacoplada) si "Free SC" está activado
-            double f, q;
-            if (p.scfree->load() > 0.5f)
+            // ---- fuente "Band N": esta banda actúa cuando la banda N está actuando (su actividad dinámica es el detector) ----
+            const int srcSel = (int) std::lround (p.scsrc->load());
+            const int follow = srcSel - 1;                               // 1..kNumBands -> banda (follow-1)
+            double target = 0.0;
+            if (srcSel >= 2 && follow - 1 != b)
             {
-                f = juce::jlimit (20.0, 0.49 * fs, (double) p.scfreq->load());
-                q = juce::jlimit (0.1, 20.0, (double) p.scq->load());
+                const auto& rtSrc = bands[(size_t) (follow - 1)];
+                target = (double) rtSrc.amount;
+                rt.ms = 0.0;
             }
             else
             {
-                f = juce::jlimit (20.0, 0.49 * fs, (double) s.freq);
-                if (s.type == APTIT)
-                    q = juce::jlimit (0.3, 10.0, apTitQ ((double) s.gain));
+                // ---- detector ----
+                // frecuencia de escucha: la de la banda, o libre (desacoplada) si "Free SC" está activado
+                double f, q;
+                if (p.scfree->load() > 0.5f)
+                {
+                    f = juce::jlimit (20.0, 0.49 * fs, (double) p.scfreq->load());
+                    q = juce::jlimit (0.1, 20.0, (double) p.scq->load());
+                }
                 else
-                    q = (s.type == Bell || s.type == SLTIT || s.type == TIT250 || s.type == Notch || s.type == BandPass || s.type == AllPass) ? juce::jlimit (0.3, 10.0, (double) s.q) : 0.7;
+                {
+                    f = juce::jlimit (20.0, 0.49 * fs, (double) s.freq);
+                    if (s.type == APTIT)
+                        q = juce::jlimit (0.3, 10.0, apTitQ ((double) s.gain));
+                    else
+                        q = (s.type == Bell || s.type == SLTIT || s.type == TIT250 || s.type == Notch || s.type == BandPass || s.type == AllPass) ? juce::jlimit (0.3, 10.0, (double) s.q) : 0.7;
+                }
+                if (f != rt.detF || q != rt.detQ) { rt.detector.set (Biquad::bandpass (fs, f, q)); rt.detF = f; rt.detQ = q; }
+
+                // fuente: Internal o External (si no hay entrada externa conectada, usa la interna)
+                const bool useExt = haveExt && (int) std::lround (p.scsrc->load()) == 1;
+                // la banda escucha la parte de la senal en la que actua (Mid, Side, L o R); el sidechain externo es siempre mono
+                const float* internalSrc = rt.chmode == 2 ? sideInt : (rt.chmode == 3 ? intL : (rt.chmode == 4 ? intR : monoInt));
+                const float* src = useExt ? monoExt : internalSrc;
+                float tmp[kChunk];
+                std::copy (src, src + n, tmp);
+                rt.detector.process (tmp, n, 0);
+
+                // RMS suavizado (ventana ~3 ciclos de la frecuencia de escucha, entre 5 y 50 ms)
+                const double tau = juce::jlimit (0.005, 0.05, 3.0 / f);
+                const double k = 1.0 - std::exp (-1.0 / (fs * tau));
+                for (int i = 0; i < n; ++i) rt.ms += k * ((double) tmp[i] * tmp[i] - rt.ms);
+                const double levelDb = 10.0 * std::log10 (rt.ms + 1.0e-12);
+
+                // ---- compresor / expansor con soft knee ----
+                // Above: actúa cuando el nivel SUPERA el umbral (estándar).
+                // Below: actúa cuando el nivel CAE POR DEBAJO del umbral (modo upward).
+                // Con el signo de Range salen las cuatro combinaciones: compresión, expansión, compresión upward y expansión upward.
+                const bool below = p.dyndir->load() > 0.5f;
+                const double thr = p.thr->load(), ratio = std::max (1.0f, p.ratio->load()), knee = p.knee->load();
+                const double over = below ? (thr - levelDb) : (levelDb - thr);
+                double gr = 0.0;
+                if (knee > 0.01 && 2.0 * std::abs (over) <= knee)
+                {
+                    const double x = over + knee * 0.5;
+                    gr = (1.0 - 1.0 / ratio) * x * x / (2.0 * knee);
+                }
+                else if (over > 0.0)
+                    gr = (1.0 - 1.0 / ratio) * over;
+
+                // la banda llega a su Range completo cuando la reducción alcanza |Range| dB
+                const double span = isBoobtec (s.type) ? std::max (s.boost, s.atten) * kBoobtecDbPerStep
+                                                       : std::abs (rangeDb);
+                target = span > 0.01 ? juce::jlimit (0.0, 1.0, gr / span) : 0.0;
+
             }
-            if (f != rt.detF || q != rt.detQ) { rt.detector.set (Biquad::bandpass (fs, f, q)); rt.detF = f; rt.detQ = q; }
-
-            // fuente: Internal o External (si no hay entrada externa conectada, usa la interna)
-            const bool useExt = haveExt && p.scsrc->load() > 0.5f;
-            // la banda escucha la parte de la senal en la que actua (Mid, Side, L o R); el sidechain externo es siempre mono
-            const float* internalSrc = rt.chmode == 2 ? sideInt : (rt.chmode == 3 ? intL : (rt.chmode == 4 ? intR : monoInt));
-            const float* src = useExt ? monoExt : internalSrc;
-            float tmp[kChunk];
-            std::copy (src, src + n, tmp);
-            rt.detector.process (tmp, n, 0);
-
-            // RMS suavizado (ventana ~3 ciclos de la frecuencia de escucha, entre 5 y 50 ms)
-            const double tau = juce::jlimit (0.005, 0.05, 3.0 / f);
-            const double k = 1.0 - std::exp (-1.0 / (fs * tau));
-            for (int i = 0; i < n; ++i) rt.ms += k * ((double) tmp[i] * tmp[i] - rt.ms);
-            const double levelDb = 10.0 * std::log10 (rt.ms + 1.0e-12);
-
-            // ---- compresor / expansor con soft knee ----
-            // Above: actúa cuando el nivel SUPERA el umbral (estándar).
-            // Below: actúa cuando el nivel CAE POR DEBAJO del umbral (modo upward).
-            // Con el signo de Range salen las cuatro combinaciones: compresión, expansión, compresión upward y expansión upward.
-            const bool below = p.dyndir->load() > 0.5f;
-            const double thr = p.thr->load(), ratio = std::max (1.0f, p.ratio->load()), knee = p.knee->load();
-            const double over = below ? (thr - levelDb) : (levelDb - thr);
-            double gr = 0.0;
-            if (knee > 0.01 && 2.0 * std::abs (over) <= knee)
-            {
-                const double x = over + knee * 0.5;
-                gr = (1.0 - 1.0 / ratio) * x * x / (2.0 * knee);
-            }
-            else if (over > 0.0)
-                gr = (1.0 - 1.0 / ratio) * over;
-
-            // la banda llega a su Range completo cuando la reducción alcanza |Range| dB
-            const double span = isBoobtec (s.type) ? std::max (s.boost, s.atten) * kBoobtecDbPerStep
-                                                   : std::abs (rangeDb);
-            const double target = span > 0.01 ? juce::jlimit (0.0, 1.0, gr / span) : 0.0;
 
             const double aT = std::max (0.1, (double) p.attack->load()) * 0.001;
             const double rT = std::max (1.0, (double) p.release->load()) * 0.001;
@@ -313,11 +329,11 @@ void TitQProcessor::processBands (juce::dsp::AudioBlock<float>& block)
 void TitQProcessor::setBaseLatency (int samples)
 {
     baseLatency.store (samples);
-    setLatencySamples (samples + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
+    setLatencySamples (samples + laLatency.load() + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
 }
 void TitQProcessor::handleAsyncUpdate()
 {
-    setLatencySamples (baseLatency.load() + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
+    setLatencySamples (baseLatency.load() + laLatency.load() + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
 }
 
 titq::SpBand TitQProcessor::readSpBand (int b) const
@@ -400,6 +416,10 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     // analizador: señal de entrada (pre)
     analyzerPre.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
+    {   // lookahead: si cambia, se vacía el retardo y se avisa del cambio de latencia
+        const int laNew = juce::jlimit (0, kLaRing - 16, juce::roundToInt (laParam->load() * 0.001 * currentSampleRate.load()));
+        if (laNew != laCur) { laCur = laNew; for (auto& r : laRing) r.fill (0.f); laLatency.store (laNew); triggerAsyncUpdate(); }
+    }
     {   // energía media de la entrada (para el autogain)
         double s = 0.0;
         for (int ch = 0; ch < numCh; ++ch) { const float* r = main.getReadPointer (ch); for (int i = 0; i < total; ++i) s += (double) r[i] * r[i]; }
@@ -441,6 +461,8 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             }
             updateBands (main.getReadPointer (0) + pos, (numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0)) + pos, extL, extR, n);
         }
+
+        lookaheadDelay (main, numCh, 0, total);
 
         // 2) estado de las bandas -> filtro nuevo (se diseña en otro hilo y entra con un fundido)
         LpSnapshot snap;
@@ -485,7 +507,8 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         main.applyGainRamp (0, total, lastOutGain, newOutGain);
         lastOutGain = newOutGain;
         runSpectral (main, numCh, total, extAvailable ? &sc : nullptr);
-        applyAutoGain (main, numCh, total, newOutGain);
+        applyWidth (main, numCh, total);
+    applyAutoGain (main, numCh, total, newOutGain);
         analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
         return;
     }
@@ -505,6 +528,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         const float* intR = (numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0)) + pos;
 
         updateBands (intL, intR, extL, extR, n);
+        lookaheadDelay (main, numCh, pos, n);          // los detectores ya vieron la entrada sin retrasar
 
         if (soloBand >= 0)
             for (int ch = 0; ch < numCh; ++ch)
@@ -541,6 +565,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
     lastOutGain = newOutGain;
     runSpectral (main, numCh, total, extAvailable ? &sc : nullptr);
+    applyWidth (main, numCh, total);
     applyAutoGain (main, numCh, total, newOutGain);
 
     // analizador: señal de salida (post)
@@ -581,6 +606,36 @@ void TitQProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+}
+
+// ---------------------------------------------------------------- lookahead y anchura
+void TitQProcessor::lookaheadDelay (juce::AudioBuffer<float>& main, int numCh, int start, int n)
+{
+    const int L = laCur;
+    if (L <= 0) return;
+    constexpr int mask = kLaRing - 1;
+    for (int ch = 0; ch < std::min (numCh, 2); ++ch)
+    {
+        float* d = main.getWritePointer (ch) + start;
+        auto& r = laRing[(size_t) ch];
+        int w = laWrite;
+        for (int i = 0; i < n; ++i, ++w) { r[(size_t) (w & mask)] = d[i]; d[i] = r[(size_t) ((w - L) & mask)]; }
+    }
+    laWrite = (laWrite + n) & mask;
+}
+
+void TitQProcessor::applyWidth (juce::AudioBuffer<float>& main, int numCh, int total)
+{
+    const float w = widthParam->load() * 0.01f;
+    if (numCh < 2 || total <= 0 || (w == 1.f && lastWidth == 1.f)) { lastWidth = w; return; }
+    float* l = main.getWritePointer (0); float* r = main.getWritePointer (1);
+    for (int i = 0; i < total; ++i)
+    {
+        const float g = lastWidth + (w - lastWidth) * (float) (i + 1) / (float) total;
+        const float m = 0.5f * (l[i] + r[i]), s = 0.5f * (l[i] - r[i]) * g;
+        l[i] = m + s; r[i] = m - s;
+    }
+    lastWidth = w;
 }
 
 // ---------------------------------------------------------------- autogain

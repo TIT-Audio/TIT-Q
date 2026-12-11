@@ -49,6 +49,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 juce::StringArray { "Low", "Medium", "High", "Max" }, 1));
     layout.add (makeFloat ("out", "Output", -24.f, 24.f, 0.f, 0.f, "dB", 3, 0.01f));
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "autogain", 1 }, "Auto Gain", false));
+    layout.add (makeFloat ("width", "Stereo Width", 0.f, 200.f, 100.f, 0.f, "%", 0, 1.f));          // anchura estéreo global (Mid/Side)
+    layout.add (makeFloat ("lookahead", "Lookahead", 0.f, 20.f, 0.f, 0.f, "ms", 1, 0.1f));         // la dinámica ve la señal por adelantado (añade latencia)
 
     // escala de dB simétrica de la gráfica: ±3 ... ±12 dB (por defecto ±6)
     {
@@ -113,7 +115,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 
         // sidechain por banda (una sola entrada externa por instancia, compartida por las bandas que la usen)
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { pid (b, "scsrc"), 1 }, n + "Sidechain Source",
-                    juce::StringArray { "Internal", "External" }, 0));
+                    []{ juce::StringArray a { "Internal", "External" }; for (int k = 1; k <= kNumBands; ++k) a.add ("Band " + juce::String (k)); return a; }(), 0));   // 0 interno, 1 externo, 2.. = sigue la actividad dinámica de la banda N
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "scfree"), 1 }, n + "Free SC Detect", false));
         layout.add (makeFloat (pid (b, "scfreq"), n + "SC Freq", 20.f, 30000.f, 1000.f, 1000.f, "Hz", 2, 0.f));
         layout.add (makeFloat (pid (b, "scq"),    n + "SC Q",    0.1f, 20.f,    1.f,    1.f,    "", 3, 0.f));

@@ -141,6 +141,16 @@ private:
     std::atomic<float>* agParam = nullptr;
     double agPre = 0.0, agPost = 0.0, preBlockMs = 0.0;
     float agLast = 1.f;
+
+    // lookahead (la señal se retrasa; los detectores de la dinámica ven la entrada sin retrasar) y anchura estéreo global
+    static constexpr int kLaRing = 8192;
+    std::array<std::array<float, kLaRing>, 2> laRing {};
+    int laWrite = 0, laCur = 0;
+    std::atomic<int> laLatency { 0 };
+    std::atomic<float> *laParam = nullptr, *widthParam = nullptr;
+    float lastWidth = 1.f;
+    void lookaheadDelay (juce::AudioBuffer<float>& main, int numCh, int start, int n);
+    void applyWidth (juce::AudioBuffer<float>& main, int numCh, int total);
     void applyAutoGain (juce::AudioBuffer<float>& main, int numCh, int total, float outGain);
 
     // fase lineal

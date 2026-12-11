@@ -542,7 +542,8 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     bandButtons[0].setToggleState (true, juce::dontSendNotification);
 
     typeBox.addItemList (typeNames(), 1);
-    scSrcBox.addItemList (juce::StringArray { "SC: Internal", "SC: External" }, 1);
+    { juce::StringArray a { "SC: Internal", "SC: External" }; for (int k = 1; k <= kNumBands; ++k) a.add ("SC: Band " + juce::String (k)); scSrcBox.addItemList (a, 1); }
+    scSrcBox.setTooltip (tr ("Fuente del detector: la señal interna, la entrada externa o la actividad dinámica de otra banda", "Detector source: the internal signal, the external input or the dynamic activity of another band"));
     dirBox.addItemList (juce::StringArray { "Above threshold", "Below threshold" }, 1);
     chBox.addItemList (juce::StringArray { "ST", "M", "S", "L", "R" }, 1);
     chBox.setTooltip (tr ("Modo de canal: ST = estereo, M = mid, S = side, L = solo izquierdo, R = solo derecho", "Channel mode: ST = stereo, M = mid, S = side, L = left only, R = right only"));
@@ -570,6 +571,23 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     abCopyBtn.onClick = [this] { proc.abCopyToOther(); };
     agBtn.setTooltip (tr ("Autogain: compensa lo que sube o baja el ecualizador para comparar a igual volumen", "Auto Gain: compensates the level change made by the EQ so you can compare at equal loudness"));
     agAtt = std::make_unique<ButtonAtt> (proc.apvts, "autogain", agBtn);
+    for (auto* sl : { &widthSlider, &laSlider })
+    {
+        sl->setSliderStyle (juce::Slider::LinearHorizontal);
+        sl->setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 18);
+        addAndMakeVisible (*sl);
+    }
+    widthLbl.setText ("Width", juce::dontSendNotification); laLbl.setText ("Look", juce::dontSendNotification);
+    for (auto* l : { &widthLbl, &laLbl }) { l->setJustificationType (juce::Justification::centredRight); l->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f)); addAndMakeVisible (*l); }
+    widthSlider.setTooltip (tr ("Anchura estéreo global (0 % = mono, 100 % = igual, 200 % = el doble)", "Global stereo width (0 % = mono, 100 % = unchanged, 200 % = double)"));
+    laSlider.setTooltip (tr ("Lookahead: la dinámica ve la señal por adelantado (añade latencia)", "Lookahead: the dynamics see the signal in advance (adds latency)"));
+    widthAtt = std::make_unique<SliderAtt> (proc.apvts, "width", widthSlider);
+    laAtt    = std::make_unique<SliderAtt> (proc.apvts, "lookahead", laSlider);
+    showPiano = TitQProcessor::settingInt ("piano", 0) == 1;
+    pianoBtn.setToggleState (showPiano, juce::dontSendNotification);
+    pianoBtn.setTooltip (tr ("Piano: haz clic en una tecla para poner la frecuencia de la banda en esa nota", "Piano: click a key to set the band frequency to that note"));
+    pianoBtn.onClick = [this] { showPiano = pianoBtn.getToggleState(); TitQProcessor::setSettingInt ("piano", showPiano ? 1 : 0); repaint(); };
+    addAndMakeVisible (pianoBtn);
     for (auto* c : { (juce::Component*) &undoBtn, (juce::Component*) &redoBtn, (juce::Component*) &abBtn, (juce::Component*) &abCopyBtn, (juce::Component*) &agBtn }) addAndMakeVisible (c);
     addAndMakeVisible (deleteBtn);
     typeBtn.onClick = [this] { showTypeMenu(); };
@@ -860,7 +878,7 @@ void TitQEditor::updateEnabledStates()
     layoutPanel();
 
     const bool dynOn = proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
-    const bool extSel = proc.apvts.getRawParameterValue (pid (selected, "scsrc"))->load() > 0.5f;
+    const bool extSel = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "scsrc"))->load()) == 1;
     scWarn.setVisible (used && panelOpen && dynOn && ! typeHasNoGain (type) && extSel && ! proc.extScActive.load());
 
     for (int b = 0; b < kNumBands; ++b)
@@ -1328,6 +1346,33 @@ void TitQEditor::emptyClick (juce::Point<float> pos)
         if (nb >= 0) lastCreateMs = juce::Time::getMillisecondCounter();
 }
 
+juce::Rectangle<float> TitQEditor::pianoRect() const
+{
+    const auto d = displayArea(); const float s = (float) scale;
+    return { d.getX(), d.getBottom() - 31.f * s, d.getWidth(), 15.f * s };
+}
+
+double TitQEditor::pianoSnap (double f) const
+{
+    const double m = std::round (69.0 + 12.0 * std::log2 (juce::jmax (1.0, f) / 440.0));
+    return 440.0 * std::pow (2.0, (m - 69.0) / 12.0);
+}
+
+double TitQEditor::spectrumPeakNear (double f) const
+{
+    const int nb = specPre.numBars();
+    if (nb < 2 || specPre.sampleRate() <= 0.0) return f;
+    const auto& ed = specPre.edges(); const auto sm = specPre.smooth();
+    double best = f, bestV = -1.0e9;
+    for (int i = 0; i < nb; ++i)
+    {
+        const double fc = std::sqrt (ed[(size_t) i] * ed[(size_t) i + 1]);
+        if (fc < f / 1.26 || fc > f * 1.26) continue;
+        if (sm[(size_t) i] > bestV) { bestV = sm[(size_t) i]; best = fc; }
+    }
+    return best;
+}
+
 void TitQEditor::copyBands()
 {
     uint32_t bits = multiSel;
@@ -1408,6 +1453,14 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
 {
     dragBand = -1;
     dragSc = false;
+    dragFreqLocked = false; dragPiano = false;
+    if (showPiano && pianoRect().contains (e.position) && isBandUsed (selected))
+    {   // piano: la frecuencia de la banda activa salta a la nota pulsada
+        dragPiano = true;
+        proc.apvts.getParameter (pid (selected, "freq"))->beginChangeGesture();
+        setParam (pid (selected, "freq"), (float) pianoSnap (xToFreq (e.position.x)));
+        return;
+    }
     if (! panelRect.isEmpty() && panelRect.contains (e.getPosition())) return;   // clic dentro del panel de la banda
 
     // clic derecho sobre una banda: la borra
@@ -1432,6 +1485,21 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
 
     // nodos de las bandas creadas (también las apagadas, para poder seleccionarlas)
     const int hit = findNode (e.position);
+    if (hit < 0 && displayArea().contains (e.position) && e.mods.isAltDown() && firstFreeBand() >= 0)
+    {   // "spectrum grab" (Alt + clic): crea una campana en el pico del espectro más cercano; arrastrar arriba/abajo la sube o la baja
+        const double fp = spectrumPeakNear (xToFreq (e.position.x));
+        const int nb = createBand ((float) fp, 0.f, typeNames()[Bell], 12.f);
+        if (nb >= 0)
+        {
+            lastCreateMs = juce::Time::getMillisecondCounter();
+            dragBand = nb; dragFreqLocked = true;
+            dragStartY = e.position.y; dragBoost0 = 0.f;
+            proc.apvts.getParameter (pid (nb, "freq"))->beginChangeGesture();
+            proc.apvts.getParameter (pid (nb, "gain"))->beginChangeGesture();
+            proc.apvts.getParameter (pid (nb, "boost"))->beginChangeGesture();
+        }
+        return;
+    }
     if (hit < 0 && displayArea().contains (e.position))
     {   // zona vacía: si se arrastra se dibuja un recuadro de selección; si solo es un clic, se crea la banda al soltar
         marqueeActive = true; marqueeMoved = false; marqueeAdd = e.mods.isShiftDown() || e.mods.isCommandDown();
@@ -1473,9 +1541,10 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         return;
     }
     if (dragSc) { setParam (pid (selected, "scfreq"), xToFreq (e.position.x)); return; }
+    if (dragPiano) { setParam (pid (selected, "freq"), (float) pianoSnap (xToFreq (e.position.x))); return; }
     if (dragBand < 0) return;
     const int type0 = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
-    { double fl = 20.0, fh = 1.0e9; double xf = xToFreq (e.position.x); if (shelfFreqLimits (type0, fl, fh)) xf = juce::jlimit (fl, fh, xf); setParam (pid (dragBand, "freq"), (float) xf); }
+    { double fl = 20.0, fh = 1.0e9; double xf = xToFreq (e.position.x); if (shelfFreqLimits (type0, fl, fh)) xf = juce::jlimit (fl, fh, xf); if (! dragFreqLocked) setParam (pid (dragBand, "freq"), (float) xf); }
     const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
     if (nodeIsDraggableInGain (type))
     {
@@ -1489,6 +1558,8 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
 
 void TitQEditor::mouseUp (const juce::MouseEvent& e)
 {
+    if (dragPiano) { proc.apvts.getParameter (pid (selected, "freq"))->endChangeGesture(); dragPiano = false; return; }
+    dragFreqLocked = false;
     if (marqueeActive)
     {
         marqueeActive = false;
@@ -1718,6 +1789,29 @@ void TitQEditor::paint (juce::Graphics& g)
             g.drawText (fmtFreq (f), (int) (x - w * 0.5f), y, (int) w, h, juce::Justification::centred);
     }
 
+    // piano: teclado bajo la gráfica; pulsar una tecla pone la frecuencia de la banda activa en esa nota
+    if (showPiano)
+    {
+        const auto pr = pianoRect();
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (pr.toNearestInt());
+        g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRect (pr);
+        const int sel = isBandUsed (selected) ? (int) std::lround (69.0 + 12.0 * std::log2 (proc.apvts.getRawParameterValue (pid (selected, "freq"))->load() / 440.0)) : -1000;
+        for (int m = 21; m <= 108; ++m)
+        {
+            const double f = 440.0 * std::pow (2.0, (m - 69) / 12.0);
+            if (f < fMinView() || f > fMaxView()) continue;
+            const int pc = m % 12; const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+            const float x0 = freqToX ((float) (f * std::pow (2.0, -1.0 / 24.0))), x1 = freqToX ((float) (f * std::pow (2.0, 1.0 / 24.0)));
+            const auto key = juce::Rectangle<float> (x0, pr.getY(), juce::jmax (1.f, x1 - x0), black ? pr.getHeight() * 0.6f : pr.getHeight());
+            g.setColour ((black ? juce::Colours::black : juce::Colours::white).withAlpha (m == sel ? 0.95f : (black ? 0.65f : 0.30f)));
+            if (m == sel) g.setColour (kPink);
+            g.fillRect (key.reduced (0.f, 0.f));
+            if (! black) { g.setColour (juce::Colours::black.withAlpha (0.5f)); g.drawVerticalLine ((int) x0, pr.getY(), pr.getBottom()); }
+            if (pc == 0) { g.setColour (juce::Colours::white.withAlpha (0.9f)); g.setFont (8.f * s); g.drawText ("C" + juce::String ((m / 12) - 1), (int) x0 - 6, (int) (pr.getBottom() - 9.f * s), 22, (int) (9.f * s), juce::Justification::left); }
+        }
+    }
+
     // barra del sidechain libre
     if (isBandUsed (selected))
     {
@@ -1941,7 +2035,12 @@ void TitQEditor::resized()
     {   // deshacer / rehacer / A-B / autogain, alineados a la derecha en la parte alta de la gráfica
         const auto d = displayArea(); const int y = (int) d.getY() + S (10), h = S (22); int x = (int) d.getRight() - S (10);
         auto place = [&] (juce::Component& c, int w) { x -= S (w); c.setBounds (x, y, S (w), h); x -= S (4); };
-        place (agBtn, 84); place (abCopyBtn, 38); place (abBtn, 28); place (redoBtn, 44); place (undoBtn, 44);
+        place (agBtn, 84); place (pianoBtn, 62); place (abCopyBtn, 38); place (abBtn, 28); place (redoBtn, 44); place (undoBtn, 44);
+    }
+    {
+        const auto d = displayArea(); const int right = (int) d.getRight() - S (10), y2 = (int) d.getY() + S (36);
+        widthLbl.setBounds (right - S (210), y2, S (44), S (20)); widthSlider.setBounds (right - S (164), y2, S (164), S (20));
+        laLbl.setBounds (right - S (210), y2 + S (22), S (44), S (20));   laSlider.setBounds (right - S (164), y2 + S (22), S (164), S (20));
     }
     { const auto d = displayArea(); specModeBtn.setBounds ((int) d.getX() + S (10), (int) d.getY() + S (10), S (48), S (22)); }
     eqPresetBox.setBounds (S (664), S (12), S (136), S (26));
