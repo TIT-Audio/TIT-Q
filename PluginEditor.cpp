@@ -427,7 +427,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
         b.setClickingTogglesState (true);
         b.setRadioGroupId (1001);
         b.onClick = [this, i] { selectBand (i); };
-        addAndMakeVisible (b);
+        addChildComponent (b);
     }
     bandButtons[0].setToggleState (true, juce::dontSendNotification);
 
@@ -441,6 +441,15 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     addAndMakeVisible (scSrcBox); addAndMakeVisible (dirBox); addAndMakeVisible (freeBtn);
     deleteBtn.onClick = [this] { deleteBand (selected); };
     addAndMakeVisible (deleteBtn);
+    typeBtn.onClick = [this] { showTypeMenu(); };
+    typeBtn.setTooltip (tr ("Forma de la curva de la banda", "Band curve shape"));
+    addAndMakeVisible (typeBtn);
+    auto stepBand = [this] (int dir) { for (int i = 1; i <= kNumBands; ++i) { const int b = (selected + dir * i + kNumBands * 2) % kNumBands; if (isBandUsed (b)) { selectBand (b); return; } } };
+    prevBtn.onClick = [stepBand] { stepBand (-1); }; nextBtn.onClick = [stepBand] { stepBand (1); };
+    closeBtn.onClick = [this] { panelOpen = false; updateEnabledStates(); repaint(); };
+    closeBtn.setTooltip (tr ("Cerrar el panel de la banda", "Close the band panel"));
+    bandNumLbl.setJustificationType (juce::Justification::centred); bandNumLbl.setColour (juce::Label::textColourId, juce::Colours::white);
+    addAndMakeVisible (prevBtn); addAndMakeVisible (nextBtn); addAndMakeVisible (closeBtn); addAndMakeVisible (bandNumLbl);
 
     scWarn.setText (tr ("No hay entrada de sidechain externo conectada", "No external sidechain input connected"), juce::dontSendNotification);
     scWarn.setColour (juce::Label::textColourId, juce::Colour (0xffffb040));
@@ -608,6 +617,7 @@ void TitQEditor::openSettings()
 void TitQEditor::selectBand (int b)
 {
     selected = b;
+    panelOpen = true;
     bandButtons[(size_t) b].setToggleState (true, juce::dontSendNotification);
 
     typeAtt.reset(); onAtt.reset(); soloAtt.reset(); dynAtt.reset(); scSrcAtt.reset(); dirAtt.reset(); freeAtt.reset(); chAtt.reset();
@@ -636,21 +646,27 @@ void TitQEditor::selectBand (int b)
     repaint();
 }
 
+void TitQEditor::showTypeMenu()
+{
+    const int cur = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+    juce::PopupMenu m;
+    static const int standard[] = { Bell, LowShelf, LowCut, HighShelf, HighCut, Notch, BandPass, TiltShelf, TiltFlat, AllPass };
+    static const int emu[] = { SLTIT, BOOBTEC, TITSKY, TIT250, APTIT };
+    for (int t : standard) m.addItem (t + 1, typeNames()[t], true, t == cur);
+    m.addSeparator();
+    for (int t : emu) m.addItem (t + 1, typeNames()[t], true, t == cur);
+    juce::Component::SafePointer<TitQEditor> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&typeBtn), [safe] (int r)
+    {
+        if (safe != nullptr && r > 0) safe->typeBox.setSelectedItemIndex (r - 1, juce::sendNotificationSync);
+    });
+}
+
 void TitQEditor::updateEnabledStates()
 {
+    // Las ruletas que no sirven para la curva elegida DESAPARECEN (no se atenuan): el panel solo muestra lo que se puede tocar
     const bool used = isBandUsed (selected);
     const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
-    const bool dynOn = proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
-    const bool isCut = (type == LowCut || type == HighCut);
-    const bool freeOn = isFreeScOn (selected);
-
-    auto en = [] (juce::Component& c, bool e) { c.setEnabled (e); c.setAlpha (e ? 1.0f : 0.28f); };
-
-    // una banda no creada no se edita: se crea con doble clic en la gráfica
-    en (typeBox, used); en (onBtn, used); en (soloBtn, used); en (deleteBtn, used);
-    en (knobs[kFreq].s,   used);
-    en (knobs[kGain].s,   used && type != BOOBTEC && ! isCut);
-    // Q manual solo en las curvas que la usan; AP TIT (Q automática), TIT SKY (Q según los dB) quedan bloqueadas; SL TIT va acotada
     {   // SL TIT: la ruleta de Q recorre exactamente el rango permitido de la consola (tope izquierdo = Q minima, tope derecho = Q maxima)
         auto& q = knobs[kQ].s;
         if (type == SLTIT) { q.lo = titq::kSltitQMin; q.hi = titq::kSltitQMax; }
@@ -660,26 +676,81 @@ void TitQEditor::updateEnabledStates()
             q.setValue (juce::jlimit (q.lo, q.hi, q.getValue()), juce::sendNotificationSync);
         q.repaint();
     }
-    en (knobs[kQ].s,      used && (type == Bell || type == LowShelf || type == HighShelf || type == TiltShelf || type == SLTIT || type == TIT250));
-    en (knobs[kSlope].s,  used && (type == LowShelf || type == HighShelf || isCut));
-    en (knobs[kBoost].s,  used && type == BOOBTEC);
-    en (knobs[kAtten].s,  used && type == BOOBTEC);
-    en (dynBtn, used && ! isCut);
-    en (knobs[kRange].s, used && dynOn && ! isCut && type != BOOBTEC);
-    for (int i : { kThr, kRatio, kAttack, kRelease, kKnee })
-        en (knobs[(size_t) i].s, used && dynOn && ! isCut);
-    en (scSrcBox, used && dynOn && ! isCut);
-    en (dirBox,   used && dynOn && ! isCut);
-    en (chBox,    used);
-    en (freeBtn,  used && dynOn && ! isCut);
-    en (knobs[kScFreq].s, used && dynOn && ! isCut && freeOn);
-    en (knobs[kScQ].s,    used && dynOn && ! isCut && freeOn);
+    typeBtn.setButtonText (typeNames()[juce::jlimit (0, typeNames().size() - 1, type)]);
+    bandNumLbl.setText (juce::String (selected + 1), juce::dontSendNotification);
+    layoutPanel();
 
+    const bool dynOn = proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
     const bool extSel = proc.apvts.getRawParameterValue (pid (selected, "scsrc"))->load() > 0.5f;
-    scWarn.setVisible (used && dynOn && ! isCut && extSel && ! proc.extScActive.load());
+    scWarn.setVisible (used && panelOpen && dynOn && ! typeHasNoGain (type) && extSel && ! proc.extScActive.load());
 
     for (int b = 0; b < kNumBands; ++b)
         bandButtons[(size_t) b].setAlpha (isBandUsed (b) ? 1.0f : 0.45f);
+}
+
+// Panel de la banda seleccionada (abajo, sobre la grafica, como el de TIT MB): forma, mandos de esa forma y, si es dinamica, una segunda fila
+void TitQEditor::layoutPanel()
+{
+    auto S = [this] (int v) { return juce::roundToInt ((double) v * scale); };
+    const bool used = isBandUsed (selected), show = used && panelOpen;
+    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+    const bool noGain = typeHasNoGain (type);
+    const bool dynOn = show && ! noGain && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
+    const bool freeOn = dynOn && isFreeScOn (selected);
+
+    auto vis = [show] (juce::Component& c, bool v) { c.setVisible (show && v); };
+    bool k1[kNumKnobs] = {}, k2[kNumKnobs] = {};
+    k1[kFreq] = true;
+    k1[kGain]  = ! noGain && type != BOOBTEC;
+    k1[kQ]     = type == Bell || type == LowShelf || type == HighShelf || type == TiltShelf || type == SLTIT || type == TIT250
+                 || type == Notch || type == BandPass || type == AllPass;
+    k1[kSlope] = type == LowShelf || type == HighShelf || type == LowCut || type == HighCut;
+    k1[kBoost] = k1[kAtten] = type == BOOBTEC;
+    k2[kRange] = dynOn && type != BOOBTEC;
+    for (int i : { kThr, kRatio, kAttack, kRelease, kKnee }) k2[i] = dynOn;
+    k2[kScFreq] = k2[kScQ] = freeOn;
+
+    for (int i = 0; i < kNumKnobs; ++i) { const bool v = k1[i] || k2[i]; vis (knobs[(size_t) i].s, v); vis (knobs[(size_t) i].l, v); }
+    vis (typeBtn, true); vis (onBtn, true); vis (soloBtn, true); vis (chBox, true); vis (deleteBtn, true);
+    vis (prevBtn, true); vis (nextBtn, true); vis (closeBtn, true); vis (bandNumLbl, true);
+    vis (dynBtn, ! noGain);
+    vis (scSrcBox, dynOn); vis (dirBox, dynOn); vis (freeBtn, dynOn);
+    typeBox.setVisible (false);
+
+    if (! show) { panelRect = {}; return; }
+
+    const int W = dynOn ? S (910) : S (640);
+    const int H = S (10) + S (132) + (dynOn ? S (6) + S (132) : 0) + S (10);
+    const auto d = displayArea().toNearestInt();
+    panelRect = juce::Rectangle<int> (d.getCentreX() - W / 2, d.getBottom() - S (46) - H, W, H);
+
+    const int lx = panelRect.getX() + S (10), colW = S (124), rx = panelRect.getRight() - S (10) - S (110);
+    const int y0 = panelRect.getY() + S (10), y1 = y0 + S (138);
+    typeBtn.setBounds (lx, y0, colW, S (26));
+    onBtn.setBounds   (lx, y0 + S (34), S (56), S (26));
+    soloBtn.setBounds (lx + S (60), y0 + S (34), S (64), S (26));
+    prevBtn.setBounds (rx, y0, S (28), S (26)); bandNumLbl.setBounds (rx + S (30), y0, S (50), S (26)); nextBtn.setBounds (rx + S (82), y0, S (28), S (26));
+    chBox.setBounds   (rx, y0 + S (34), S (64), S (26));
+    closeBtn.setBounds (rx + S (70), y0 + S (34), S (40), S (26));
+    dynBtn.setBounds  (rx, y0 + S (68), S (110), S (26));
+    deleteBtn.setBounds (rx, y0 + S (100), S (110), S (26));
+    scSrcBox.setBounds (lx, y1 + S (34), colW, S (26)); dirBox.setBounds (lx, y1, colW, S (26)); freeBtn.setBounds (lx, y1 + S (68), colW, S (26));
+    scWarn.setBounds (rx, y1, S (110), S (60));
+
+    auto place = [&] (const bool* flags, int y, int kw)
+    {
+        int n = 0; for (int i = 0; i < kNumKnobs; ++i) if (flags[i]) ++n;
+        const int kx0 = lx + colW + S (8), kx1 = rx - S (8);
+        int x = kx0 + (kx1 - kx0 - n * kw) / 2;
+        for (int i = 0; i < kNumKnobs; ++i) if (flags[i])
+        {
+            knobs[(size_t) i].l.setBounds (x, y, kw, S (18));
+            knobs[(size_t) i].s.setBounds (x, y + S (20), kw, S (100));
+            x += kw;
+        }
+    };
+    place (k1, y0, S (90));
+    if (dynOn) place (k2, y1, S (80));
 }
 
 bool TitQEditor::isBandUsed (int b) const
@@ -699,7 +770,7 @@ bool TitQEditor::isDynActive (int b) const
     const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
     return isBandOn (b)
         && proc.apvts.getRawParameterValue (pid (b, "dyn"))->load() > 0.5f
-        && type != LowCut && type != HighCut;
+        && ! typeHasNoGain (type);
 }
 int TitQEditor::firstFreeBand() const
 {
@@ -866,7 +937,7 @@ void TitQEditor::timerCallback()
 juce::Rectangle<float> TitQEditor::displayArea() const
 {
     const float s = (float) scale;
-    return { 40.f * s, 50.f * s, 1020.f * s, 240.f * s };
+    return { 40.f * s, 50.f * s, 1020.f * s, 540.f * s };
 }
 juce::Rectangle<float> TitQEditor::scStrip() const
 {
@@ -898,7 +969,7 @@ float TitQEditor::yToDb (float y) const     // el tope de la escala limita el ar
 }
 bool TitQEditor::nodeIsDraggableInGain (int type) const
 {
-    return type != LowCut && type != HighCut && type != BOOBTEC;
+    return ! typeHasNoGain (type) && type != BOOBTEC;
 }
 juce::Point<float> TitQEditor::nodePosition (int b) const
 {
@@ -940,6 +1011,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
 {
     dragBand = -1;
     dragSc = false;
+    if (! panelRect.isEmpty() && panelRect.contains (e.getPosition())) return;   // clic dentro del panel de la banda
 
     // clic derecho sobre una banda: la borra
     if (e.mods.isPopupMenu())
@@ -1026,6 +1098,7 @@ void TitQEditor::mouseUp (const juce::MouseEvent&)
 void TitQEditor::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) return;
+    if (! panelRect.isEmpty() && panelRect.contains (e.getPosition())) return;
     // el segundo clic de un doble clic que acaba de crear una banda no debe apagarla
     if (juce::Time::getMillisecondCounter() - lastCreateMs < 600) return;
     const auto& cfg = proc.clickConfig;
@@ -1099,7 +1172,7 @@ void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
     const int hit = findNode (e.position);
     if (hit < 0 || ! isBandOn (hit)) return;
     const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (hit, "type"))->load());
-    if (! (type == Bell || type == LowShelf || type == HighShelf || type == TiltShelf || type == SLTIT)) return;
+    if (! (type == Bell || type == LowShelf || type == HighShelf || type == TiltShelf || type == SLTIT || type == Notch || type == BandPass || type == AllPass)) return;
 
     auto* p = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter (pid (hit, "q")));
     if (p == nullptr) return;
@@ -1161,7 +1234,6 @@ void TitQEditor::paint (juce::Graphics& g)
 
     g.setColour (juce::Colours::black.withAlpha (0.5f));
     g.fillRoundedRectangle (disp, 10.f * s);
-    g.fillRoundedRectangle (juce::Rectangle<float> (30.f * s, 296.f * s, 1040.f * s, 310.f * s), 10.f * s);
     g.setColour (kPink.withAlpha (0.6f));
     g.drawRoundedRectangle (disp, 10.f * s, 1.2f);
 
@@ -1313,6 +1385,16 @@ void TitQEditor::paint (juce::Graphics& g)
         g.drawText (juce::String (b + 1), (int) (p.x - r), (int) (p.y - r), (int) (2 * r), (int) (2 * r), juce::Justification::centred);
     }
 
+    // panel de la banda seleccionada: caja transparente sobre la grafica (deja ver el fondo)
+    if (! panelRect.isEmpty())
+    {
+        const auto pr = panelRect.toFloat();
+        g.setColour (juce::Colours::black.withAlpha (0.62f));
+        g.fillRoundedRectangle (pr, 12.f * s);
+        g.setColour (kPink.withAlpha (0.7f));
+        g.drawRoundedRectangle (pr, 12.f * s, 1.2f);
+    }
+
     // logo TIT Q en la esquina inferior derecha. La Q se dibuja a mano (anillo + cola) para que no se lea como una O.
     {
         const float fh = 30.f * s;
@@ -1355,30 +1437,6 @@ void TitQEditor::resized()
     eqMenuBtn.setBounds   (S (936), S (12), S (36),  S (26));
     dbBox.setBounds (S (980), S (12), S (100), S (26));   // selector de escala de dB: esquina superior derecha
 
-    for (int i = 0; i < kNumBands; ++i)
-        bandButtons[(size_t) i].setBounds (S (44 + i * 46), S (304), S (42), S (26));
-    typeBox.setBounds (S (520), S (304), S (120), S (26));
-    onBtn.setBounds   (S (652), S (304), S (56),  S (26));
-    chBox.setBounds   (S (970), S (304), S (64),  S (26));
-    soloBtn.setBounds (S (712), S (304), S (62),  S (26));
-    dynBtn.setBounds  (S (780), S (304), S (90),  S (26));
-    deleteBtn.setBounds (S (880), S (304), S (80), S (26));
-
-    // sidechain por banda
-    scSrcBox.setBounds (S (790), S (364), S (140), S (26));
-    dirBox.setBounds   (S (790), S (396), S (140), S (26));
-    freeBtn.setBounds  (S (790), S (428), S (140), S (26));
-    scWarn.setBounds   (S (940), S (364), S (120), S (60));
-
-    // fila 1: freq gain q slope boost atten  — fila 2: range thr ratio attack release knee scfreq scq
-    for (int i = 0; i < kNumKnobs; ++i)
-    {
-        const int row = i < 6 ? 0 : 1;
-        const int col = i < 6 ? i : i - 6;
-        const int x = S (50 + col * 120);
-        const int y = row == 0 ? S (362) : S (490);
-        knobs[(size_t) i].l.setFont (juce::Font (juce::FontOptions (13.f * (float) scale)));
-        knobs[(size_t) i].l.setBounds (x, y - S (20), S (90), S (18));
-        knobs[(size_t) i].s.setBounds (x, y, S (90), S (100));
-    }
+    for (int i = 0; i < kNumKnobs; ++i) knobs[(size_t) i].l.setFont (juce::Font (juce::FontOptions (13.f * (float) scale)));
+    layoutPanel();
 }

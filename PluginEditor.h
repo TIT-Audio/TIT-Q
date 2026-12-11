@@ -128,6 +128,12 @@ private:
     juce::ComboBox typeBox, scSrcBox, dirBox, chBox;
     juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, freeBtn { "Free SC detect" };
     juce::TextButton deleteBtn { "Delete" };
+    juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" }, closeBtn { "x" };   // panel de banda: forma (menu de curvas), banda anterior/siguiente, cerrar panel
+    juce::Label bandNumLbl;
+    bool panelOpen = true;                 // el panel de la banda seleccionada se ve (se cierra con la x y se vuelve a abrir al elegir una banda)
+    juce::Rectangle<int> panelRect;        // zona que ocupa el panel (vacia si no se ve)
+    void showTypeMenu();
+    void layoutPanel();
     juce::Label scWarn;
     std::unique_ptr<ComboAtt> typeAtt, scSrcAtt, dirAtt, chAtt;
     std::unique_ptr<ButtonAtt> onAtt, soloAtt, dynAtt, freeAtt;

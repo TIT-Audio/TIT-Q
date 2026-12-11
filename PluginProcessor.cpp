@@ -132,7 +132,7 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
                        : (float) std::max (0.0, (double) rt.fade - chunkSec / 0.008);
         rt.fadeEnd = rt.fade;
 
-        const bool dynOn = s.on && p.dyn->load() > 0.5f && s.type != LowCut && s.type != HighCut;
+        const bool dynOn = s.on && p.dyn->load() > 0.5f && ! typeHasNoGain (s.type);
         const double rangeDb = (double) p.range->load();
 
         if (dynOn)
@@ -151,7 +151,7 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
                 if (s.type == APTIT)
                     q = juce::jlimit (0.3, 10.0, apTitQ ((double) s.gain));
                 else
-                    q = (s.type == Bell || s.type == SLTIT || s.type == TIT250) ? juce::jlimit (0.3, 10.0, (double) s.q) : 0.7;
+                    q = (s.type == Bell || s.type == SLTIT || s.type == TIT250 || s.type == Notch || s.type == BandPass || s.type == AllPass) ? juce::jlimit (0.3, 10.0, (double) s.q) : 0.7;
             }
             if (f != rt.detF || q != rt.detQ) { rt.detector.set (Biquad::bandpass (fs, f, q)); rt.detF = f; rt.detQ = q; }
 

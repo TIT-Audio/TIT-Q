@@ -5,7 +5,8 @@
 ![TIT Q with EQ curve and live spectrum](docs/tit-q.jpg)
 
 ## Features
-- 10 bands: bell, low/high shelf, low/high cut (continuous slopes from 6 dB/oct up), tilt shelf, and character bands: **SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC**. The character bands follow curves measured on reference equalisers (frequency, Q and gain interaction).
+- 10 bands: bell, low/high shelf, low/high cut (continuous slopes from 6 dB/oct up), tilt shelf, notch, band pass, all pass, and character bands: **SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC**. The character bands follow curves measured on reference equalisers (frequency, Q and gain interaction).
+- Band panel: click on the graph to create a band; the panel at the bottom has the curve menu (Bell, Low Shelf, Low Cut, High Shelf, High Cut, Notch, Band Pass, Tilt Shelf, Flat Tilt, All Pass and the character curves). It only shows the knobs that the chosen curve uses; the dynamics knobs appear when Dynamic is on.
 - **Dynamic bands**: each band can compress or expand by level, with its own detector, attack and release, and an internal or external sidechain.
 - Stereo, Mid/Side or L/R processing, solo per band, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
 - Clean start: no bands. One click on an empty part of the graph creates a band in the first free slot; double-click switches it on or off. A click at the very low end creates a high-pass; at the high end, a low-pass.

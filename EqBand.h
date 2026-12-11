@@ -8,8 +8,11 @@ namespace titq
 enum BandType
 {
     Bell = 0, LowShelf, HighShelf, LowCut, HighCut, TiltShelf, TiltFlat,
-    SLTIT, BOOBTEC, TITSKY, TIT250, APTIT, NumBandTypes
+    SLTIT, BOOBTEC, TITSKY, TIT250, APTIT, Notch, BandPass, AllPass, NumBandTypes
 };
+
+// curvas que no tienen ganancia (no se pueden hacer dinamicas ni se arrastran en vertical): cortes, notch, band pass y all pass
+inline bool typeHasNoGain (int t) { return t == LowCut || t == HighCut || t == Notch || t == BandPass || t == AllPass; }
 
 // ---- Constantes de las emulaciones (ajustables) ----
 constexpr double kSltitQMin   = 0.303;   // Q más ancha de SLTIT
@@ -247,6 +250,10 @@ public:
                     add (Biquad::cutSection (C, secs[k].w0, secs[k].q, s.type == LowCut));
                 break;
             }
+
+            case Notch:    add (Biquad::notch    (fs, f, q)); break;
+            case BandPass: add (Biquad::bandpass (fs, f, q)); break;
+            case AllPass:  add (Biquad::allpass  (fs, f, q)); break;
 
             case TiltShelf:
             case TiltFlat:
