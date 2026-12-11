@@ -597,6 +597,9 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     prevBtn.onClick = [stepBand] { stepBand (-1); }; nextBtn.onClick = [stepBand] { stepBand (1); };
     closeBtn.onClick = [this] { panelOpen = false; updateEnabledStates(); repaint(); };
     closeBtn.setTooltip (tr ("Cerrar el panel de la banda", "Close the band panel"));
+    closeBtn.setButtonText ("X");
+    closeBtn.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffd8264a));
+    closeBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
     bandBtn.onClick = [this] { showBandMenu(); };
     bandBtn.setTooltip (tr ("Elegir banda (1 a 32)", "Choose band (1 to 32)"));
     addAndMakeVisible (prevBtn); addAndMakeVisible (nextBtn); addAndMakeVisible (closeBtn); addAndMakeVisible (bandBtn);
@@ -939,11 +942,12 @@ void TitQEditor::layoutPanel()
     typeBtn.setBounds (lx, y0, colW, S (26));
     onBtn.setBounds   (lx, y0 + S (34), S (56), S (26));
     soloBtn.setBounds (lx + S (60), y0 + S (34), S (64), S (26));
-    prevBtn.setBounds (rx, y0, S (26), S (26)); bandBtn.setBounds (rx + S (28), y0, S (76), S (26)); nextBtn.setBounds (rx + S (106), y0, S (26), S (26));
-    chBox.setBounds   (rx, y0 + S (34), S (64), S (26));
-    closeBtn.setBounds (rx + S (70), y0 + S (34), S (40), S (26));
-    dynBtn.setBounds  (rx, y0 + S (68), S (70), S (26)); spBtn.setBounds (rx + S (72), y0 + S (68), S (38), S (26));
-    deleteBtn.setBounds (rx, y0 + S (100), S (110), S (26));
+    // la X de cerrar va sola en la esquina superior derecha del panel; la columna de la derecha baja un poco para dejarle sitio
+    closeBtn.setBounds (panelRect.getRight() - S (30), panelRect.getY() + S (6), S (24), S (24));
+    prevBtn.setBounds (rx, y0 + S (22), S (26), S (26)); bandBtn.setBounds (rx + S (28), y0 + S (22), S (76), S (26)); nextBtn.setBounds (rx + S (106), y0 + S (22), S (26), S (26));
+    chBox.setBounds   (rx, y0 + S (52), S (64), S (26));
+    dynBtn.setBounds  (rx, y0 + S (82), S (70), S (26)); spBtn.setBounds (rx + S (72), y0 + S (82), S (38), S (26));
+    deleteBtn.setBounds (rx, y0 + S (112), S (110), S (26));
     scSrcBox.setBounds (lx, y1 + S (34), colW, S (26)); dirBox.setBounds (lx, y1, colW, S (26)); freeBtn.setBounds (lx, y1 + S (68), colW, S (26));
     scWarn.setBounds (rx, y1, S (132), S (60));
     {   const int y2 = dynOn ? y1 + S (138) : y1;
