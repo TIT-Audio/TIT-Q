@@ -79,6 +79,7 @@ private:
     float dbRange() const;
     // colores de las sombras dinámicas por banda (ajustables en Settings, como en TIT MB)
     juce::Colour slotCol[titq::kNumBands];
+    juce::Colour spColour { 0xff3f8cff };         // sombra del SP (azul por defecto; se cambia en Settings)
     struct ColRange { double lo = 0, hi = 0; juce::Colour c; bool valid = false; } colRanges[6];
     int colMode = 0;                              // 0 = por banda, 1 = por rango de frecuencia
     void reloadColours();
@@ -133,8 +134,8 @@ private:
     // banda seleccionada
     int selected = 0;
     std::array<juce::TextButton, titq::kNumBands> bandButtons;
-    juce::ComboBox typeBox, scSrcBox, dirBox, chBox;
-    juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" };
+    juce::ComboBox typeBox, scSrcBox, dirBox, chBox, spDirBox, spSrcBox;
+    juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" }, spFreeBtn { "SP Free SC" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" }, closeBtn { "x" };   // panel de banda: forma (menu de curvas), banda anterior/siguiente, cerrar panel
     juce::TextButton bandBtn;              // "Banda: N": desplegable en 3 columnas (1-5, 6-10, 11-15)
@@ -144,12 +145,12 @@ private:
     void showTypeMenu();
     void layoutPanel();
     juce::Label scWarn;
-    std::unique_ptr<ComboAtt> typeAtt, scSrcAtt, dirAtt, chAtt;
-    std::unique_ptr<ButtonAtt> onAtt, soloAtt, dynAtt, freeAtt, spAtt;
+    std::unique_ptr<ComboAtt> typeAtt, scSrcAtt, dirAtt, chAtt, spDirAtt, spSrcAtt;
+    std::unique_ptr<ButtonAtt> onAtt, soloAtt, dynAtt, freeAtt, spAtt, spFreeAtt;
 
     // freq gain q slope boost atten | range thr ratio attack release knee scfreq scq
     enum { kFreq, kGain, kQ, kSlope, kBoost, kAtten, kRange, kThr, kRatio, kAttack, kRelease, kKnee, kScFreq, kScQ,
-           kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens, kSpLo, kSpHi, kNumKnobs };
+           kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens, kSpLo, kSpHi, kSpScFreq, kSpScQ, kNumKnobs };
     std::array<Knob, kNumKnobs> knobs;
 
     // curva

@@ -31,7 +31,7 @@ int main()
     // 2) banda activa alrededor de 2 kHz: el tono baja claramente, el ruido casi no
     {
         SpectralEngine e; e.prepare (fs);
-        bands[0].active = true; bands[0].freq = 2000; bands[0].q = 0.7; bands[0].thrDb = 6; bands[0].depthDb = 18; bands[0].ratio = 10; bands[0].attMs = 5; bands[0].relMs = 50;
+        bands[0].active = true; bands[0].freq = 2000; bands[0].q = 0.7; bands[0].thrDb = 0; bands[0].depthDb = 18; bands[0].ratio = 10; bands[0].attMs = 5; bands[0].relMs = 50;
         auto a = L, b = R;
         for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bands); }
         auto rms = [&] (const std::vector<float>& v, int i0, int i1) { double s = 0; for (int i = i0; i < i1; ++i) s += v[(size_t) i] * v[(size_t) i]; return std::sqrt (s / (i1 - i0)); };
@@ -39,6 +39,41 @@ int main()
         std::printf ("rms antes %.4f despues %.4f (%.1f dB)\n", before, after, 20 * std::log10 (after / before));
         CHECK (after < before * 0.85, "el tono debe bajar");
         // fuera de la zona (200 Hz): sin tono ni cambio apreciable -> prueba con ruido sin tono
+    }
+    // 3) umbral absoluto: el tono (-14 dBFS) queda por encima de -30 dB: baja; con umbral -10 dB no toca nada
+    for (double thr : { -30.0, -10.0 })
+    {
+        SpectralEngine e; e.prepare (fs);
+        std::array<SpBand, SpectralEngine::kMaxBands> bb;
+        bb[0].active = true; bb[0].freq = 2000; bb[0].q = 0.7; bb[0].thrDb = thr; bb[0].depthDb = 18; bb[0].ratio = 10; bb[0].attMs = 5; bb[0].relMs = 50;
+        auto a = L, b = R;
+        for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bb); }
+        double s0 = 0, s1 = 0; for (int i = 100000; i < 140000; ++i) { s0 += l0[(size_t) i] * l0[(size_t) i]; s1 += a[(size_t) (i + 2048)] * a[(size_t) (i + 2048)]; }
+        const double dB = 10 * std::log10 (s1 / s0);
+        std::printf ("umbral %.0f dB: cambio %.1f dB\n", thr, dB);
+        CHECK (thr < -20 ? dB < -3.0 : dB > -0.5, "umbral absoluto %.0f", thr);
+    }
+    // 4) expandir con umbral -30: los bins de ruido (muy por debajo) bajan; el tono (por encima) no
+    {
+        SpectralEngine e; e.prepare (fs);
+        std::array<SpBand, SpectralEngine::kMaxBands> bb;
+        bb[0].active = true; bb[0].expand = true; bb[0].freq = 8000; bb[0].q = 0.4; bb[0].thrDb = -40; bb[0].depthDb = 18; bb[0].ratio = 4; bb[0].attMs = 5; bb[0].relMs = 50;
+        auto a = L, b = R;
+        for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bb); }
+        double s0 = 0, s1 = 0; for (int i = 100000; i < 140000; ++i) { s0 += l0[(size_t) i] * l0[(size_t) i]; s1 += a[(size_t) (i + 2048)] * a[(size_t) (i + 2048)]; }
+        std::printf ("expandir: cambio %.1f dB (el tono de 2 kHz fuera de zona domina)\n", 10 * std::log10 (s1 / s0));
+        CHECK (std::abs (10 * std::log10 (s1 / s0)) < 1.0, "expandir no debe tocar el tono");
+    }
+    // 5) sidechain libre en 2 kHz con umbral absoluto: el nivel de esa banda dispara la reduccion de la zona
+    {
+        SpectralEngine e; e.prepare (fs);
+        std::array<SpBand, SpectralEngine::kMaxBands> bb;
+        bb[0].active = true; bb[0].scFree = true; bb[0].scFreq = 2000; bb[0].scQ = 2; bb[0].freq = 2000; bb[0].q = 0.7; bb[0].thrDb = -30; bb[0].depthDb = 12; bb[0].ratio = 10; bb[0].attMs = 5; bb[0].relMs = 50;
+        auto a = L, b = R;
+        for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bb); }
+        double s0 = 0, s1 = 0; for (int i = 100000; i < 140000; ++i) { s0 += l0[(size_t) i] * l0[(size_t) i]; s1 += a[(size_t) (i + 2048)] * a[(size_t) (i + 2048)]; }
+        std::printf ("sidechain libre: cambio %.1f dB\n", 10 * std::log10 (s1 / s0));
+        CHECK (10 * std::log10 (s1 / s0) < -3.0, "el sidechain libre debe disparar la reduccion");
     }
     std::printf (fails ? "HAY FALLOS\n" : "Todas las pruebas de SP han pasado.\n");
     return fails ? 1 : 0;

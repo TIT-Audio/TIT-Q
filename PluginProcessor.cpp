@@ -22,6 +22,7 @@ TitQProcessor::TitQProcessor()
         p.scsrc = get ("scsrc"); p.scfree = get ("scfree"); p.scfreq = get ("scfreq"); p.scq = get ("scq"); p.chmode = get ("chmode");
         p.sp = get ("sp"); p.spthr = get ("spthr"); p.spdepth = get ("spdepth"); p.spratio = get ("spratio"); p.spknee = get ("spknee");
         p.spatt = get ("spatt"); p.sprel = get ("sprel"); p.spdens = get ("spdens"); p.splo = get ("splo"); p.sphi = get ("sphi");
+        p.spdir = get ("spdir"); p.spsrc = get ("spsrc"); p.spscfree = get ("spscfree"); p.spscfreq = get ("spscfreq"); p.spscq = get ("spscq");
     }
     for (auto& a : dynAmount) a.store (0.f);
     osParam  = apvts.getRawParameterValue ("os");
@@ -315,24 +316,31 @@ void TitQProcessor::handleAsyncUpdate()
     setLatencySamples (baseLatency.load() + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
 }
 
-void TitQProcessor::runSpectral (juce::AudioBuffer<float>& main, int numCh, int total)
+titq::SpBand TitQProcessor::readSpBand (int b) const
+{
+    const auto& p = ptrs[(size_t) b];
+    SpBand s;
+    const int type = juce::jlimit (0, (int) NumBandTypes - 1, (int) std::lround (p.type->load()));
+    s.active = p.used->load() > 0.5f && p.on->load() > 0.5f && p.sp->load() > 0.5f && ! typeHasNoGain (type) && ! isBoobtec (type);
+    s.shape = (type == LowShelf || type == SLTITLowShelf || type == APTITLowShelf) ? 1
+            : (type == HighShelf || type == SLTITHighShelf || type == APTITHighShelf || type == TITSKY) ? 2 : 0;
+    s.freq = p.freq->load(); s.q = (type == APTIT) ? apTitQ (p.gain->load()) : p.q->load();
+    if (type == LowShelf || type == HighShelf || type == TiltShelf || type == TiltFlat || isSltitShelf (type) || isApShelf (type) || type == TITSKY) s.q = 0.5;
+    s.lo = p.splo->load(); s.hi = p.sphi->load();
+    s.thrDb = p.spthr->load(); s.depthDb = p.spdepth->load(); s.ratio = p.spratio->load(); s.kneeDb = p.spknee->load();
+    s.attMs = p.spatt->load(); s.relMs = p.sprel->load(); s.density = p.spdens->load() * 0.01;
+    s.expand = p.spdir->load() > 0.5f; s.useExt = p.spsrc->load() > 0.5f; s.scFree = p.spscfree->load() > 0.5f;
+    s.scFreq = p.spscfreq->load(); s.scQ = p.spscq->load();
+    return s;
+}
+
+void TitQProcessor::runSpectral (juce::AudioBuffer<float>& main, int numCh, int total, const juce::AudioBuffer<float>* ext)
 {
     bool any = false;
     for (int b = 0; b < kNumBands; ++b)
     {
-        const auto& p = ptrs[(size_t) b];
-        auto& s = spBands[(size_t) b];
-        const int type = juce::jlimit (0, (int) NumBandTypes - 1, (int) std::lround (p.type->load()));
-        s.active = p.used->load() > 0.5f && p.on->load() > 0.5f && p.sp->load() > 0.5f && ! typeHasNoGain (type) && ! isBoobtec (type);
-        if (! s.active) continue;
-        any = true;
-        s.shape = (type == LowShelf || type == SLTITLowShelf || type == APTITLowShelf) ? 1
-                : (type == HighShelf || type == SLTITHighShelf || type == APTITHighShelf || type == TITSKY) ? 2 : 0;
-        s.freq = p.freq->load(); s.q = (type == APTIT) ? apTitQ (p.gain->load()) : p.q->load();
-        if (type == LowShelf || type == HighShelf || type == TiltShelf || type == TiltFlat || isSltitShelf (type) || isApShelf (type) || type == TITSKY) s.q = 0.5;
-        s.lo = p.splo->load(); s.hi = p.sphi->load();
-        s.thrDb = p.spthr->load(); s.depthDb = p.spdepth->load(); s.ratio = p.spratio->load(); s.kneeDb = p.spknee->load();
-        s.attMs = p.spatt->load(); s.relMs = p.sprel->load(); s.density = p.spdens->load() * 0.01;
+        spBands[(size_t) b] = readSpBand (b);
+        any = any || spBands[(size_t) b].active;
     }
     if (any != spActive)
     {
@@ -342,7 +350,9 @@ void TitQProcessor::runSpectral (juce::AudioBuffer<float>& main, int numCh, int 
     }
     if (! spActive) return;
     float* ch[2] = { main.getWritePointer (0), numCh > 1 ? main.getWritePointer (1) : main.getWritePointer (0) };
-    spEngine.process (ch, std::min (numCh, 2), total, spBands);
+    const float* ex[2] = { nullptr, nullptr };
+    if (ext != nullptr && ext->getNumChannels() > 0) { ex[0] = ext->getReadPointer (0); ex[1] = ext->getNumChannels() > 1 ? ext->getReadPointer (1) : ex[0]; }
+    spEngine.process (ch, std::min (numCh, 2), total, spBands, ex[0] != nullptr ? ex : nullptr);
 }
 
 void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -465,7 +475,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
         main.applyGainRamp (0, total, lastOutGain, newOutGain);
         lastOutGain = newOutGain;
-        runSpectral (main, numCh, total);
+        runSpectral (main, numCh, total, extAvailable ? &sc : nullptr);
         analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
         return;
     }
@@ -520,7 +530,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         pos += n;
     }
     lastOutGain = newOutGain;
-    runSpectral (main, numCh, total);
+    runSpectral (main, numCh, total, extAvailable ? &sc : nullptr);
 
     // analizador: señal de salida (post)
     analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);

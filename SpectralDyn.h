@@ -16,7 +16,12 @@ struct SpBand
     int    shape = 0;            // 0 = campana, 1 = por debajo de freq (low shelf / low cut), 2 = por encima de freq (high shelf / high cut)
     double freq = 1000.0, q = 1.0;
     double lo = 20.0, hi = 21000.0;                 // rango en Hz dentro del que puede actuar
-    double thrDb = 6.0, depthDb = 6.0, ratio = 4.0, kneeDb = 6.0, attMs = 20.0, relMs = 200.0, density = 0.5;
+    double thrDb = 0.0;          // umbral absoluto en dB (en dB); 0 = automático (relativo al entorno espectral)
+    double depthDb = 6.0, ratio = 4.0, kneeDb = 6.0, attMs = 20.0, relMs = 200.0, density = 0.5;
+    bool   expand = false;       // false = comprime (actua por encima del umbral), true = expande (actua por debajo)
+    bool   useExt = false;       // el detector escucha la entrada de sidechain externa
+    bool   scFree = false;       // sidechain libre: el disparo es el nivel de una banda (scFreq, scQ), no el de cada bin
+    double scFreq = 1000.0, scQ = 1.0;
 };
 
 class SpectralEngine
@@ -38,6 +43,8 @@ public:
         {
             inRing[(size_t) c].assign (kN, 0.f);
             acc[(size_t) c].assign (kN, 0.f);
+            extRing.assign (kN, 0.f);
+            autoRef.fill (-60.f);
             out[(size_t) c].assign (kN + kHop * 2, 0.f);   // cola de salida
         }
         wp = 0; sinceFrame = 0; outRead = 0; outFill = kHop;   // la cola arranca con kHop ceros: con los fotogramas que empiezan en kHop la latencia total es kN
@@ -45,12 +52,14 @@ public:
     }
 
     // procesa en el sitio; numCh = 1 o 2; los detectores usan la suma de ambos canales (la reducción es igual en los dos: no mueve la imagen)
-    void process (float* const* ch, int numCh, int n, const std::array<SpBand, kMaxBands>& bands)
+    // ext = entrada de sidechain externa (puede ser nullptr); ext[0] y ext[1] pueden apuntar al mismo canal
+    void process (float* const* ch, int numCh, int n, const std::array<SpBand, kMaxBands>& bands, const float* const* ext = nullptr)
     {
-        cfg = &bands;
+        cfg = &bands; haveExt = ext != nullptr;
         for (int i = 0; i < n; ++i)
         {
             for (int c = 0; c < numCh; ++c) inRing[(size_t) c][(size_t) wp] = ch[c][i];
+            if (haveExt) extRing[(size_t) wp] = 0.5f * (ext[0][i] + ext[1][i]);
             wp = (wp + 1) % kN;
             if (++sinceFrame >= kHop) { sinceFrame = 0; frame (numCh); }
             for (int c = 0; c < numCh; ++c)
@@ -68,6 +77,9 @@ private:
     double fs = 48000.0;
     std::array<float, kN> win {};
     std::array<std::vector<float>, 2> inRing, acc, out;
+    std::vector<float> extRing;
+    bool haveExt = false;
+    std::array<float, kMaxBands> autoRef {};
     int wp = 0, sinceFrame = 0, outRead = 0, outFill = 0;
     std::array<std::vector<float>, kMaxBands> smooth;   // reducción (dB, <= 0) suavizada en el tiempo, por banda y por bin
     const std::array<SpBand, kMaxBands>* cfg = nullptr;
@@ -98,7 +110,8 @@ private:
         if (inverse) for (auto& v : a) v /= (float) kN;
     }
 
-    // peso (0..1) de la zona de una banda en una frecuencia
+public:
+    // peso (0..1) de la zona de una banda en una frecuencia (la interfaz lo usa para dibujar la sombra)
     static double zoneWeight (const SpBand& b, double f)
     {
         if (f < b.lo || f > b.hi) return 0.0;
@@ -118,6 +131,7 @@ private:
         return w * std::clamp (edge, 0.0, 1.0);
     }
 
+private:
     void frame (int numCh)
     {
         std::array<std::array<Cx, kN>, 2> X;
@@ -126,25 +140,31 @@ private:
                 X[(size_t) c][(size_t) i] = Cx (inRing[(size_t) c][(size_t) ((wp + i) % kN)] * win[(size_t) i], 0.f);
         for (int c = 0; c < numCh; ++c) fft (X[(size_t) c], false);
 
-        bool any = false;
-        for (auto& b : *cfg) any = any || b.active;
+        bool any = false, anyExt = false;
+        for (auto& bd : *cfg) { any = any || bd.active; anyExt = anyExt || (bd.active && bd.useExt && haveExt); }
 
         std::array<float, kBins> gdb {};   // reducción total en dB por bin (<= 0)
         if (any)
         {
-            // nivel por bin (dB, potencia media de los canales) y su entorno espectral (promedio en dB con ancho proporcional a la frecuencia)
-            std::array<float, kBins> L {}, pre {};
+            // niveles en dBFS (un seno a plena escala da 0 dB en su bin) de la entrada y, si hace falta, de la entrada externa
+            constexpr float norm = (float) kN / 4.f;
+            std::array<float, kBins> L {}, Le {};
+            std::array<double, kBins + 1> cum {}, cumE {};
             for (int k = 0; k < kBins; ++k)
             {
                 float p = std::norm (X[0][(size_t) k]);
                 if (numCh > 1) p = 0.5f * (p + std::norm (X[1][(size_t) k]));
-                L[(size_t) k] = 10.f * std::log10 (p + 1e-12f);
+                L[(size_t) k] = 20.f * std::log10 (std::sqrt (p) / norm + 1e-9f);
+                cum[(size_t) k + 1] = cum[(size_t) k] + L[(size_t) k];
             }
-            std::array<double, kBins + 1> cum {};
-            for (int k = 0; k < kBins; ++k) cum[(size_t) k + 1] = cum[(size_t) k] + L[(size_t) k];
-            auto avg = [&] (int k, int w) { const int a = std::max (0, k - w), b = std::min (kBins - 1, k + w); return (float) ((cum[(size_t) b + 1] - cum[(size_t) a]) / (b - a + 1)); };
-            std::array<float, kBins> env {};
-            for (int k = 0; k < kBins; ++k) env[(size_t) k] = avg (k, std::max (3, (int) std::lround (k * 0.14)));
+            std::array<Cx, kN> E;
+            if (anyExt)
+            {
+                for (int i = 0; i < kN; ++i) E[(size_t) i] = Cx (extRing[(size_t) ((wp + i) % kN)] * win[(size_t) i], 0.f);
+                fft (E, false);
+                for (int k = 0; k < kBins; ++k) { Le[(size_t) k] = 20.f * std::log10 (std::abs (E[(size_t) k]) / norm + 1e-9f); cumE[(size_t) k + 1] = cumE[(size_t) k] + Le[(size_t) k]; }
+            }
+            auto avgOf = [&] (const std::array<double, kBins + 1>& cs, int k, int w) { const int a = std::max (0, k - w), b = std::min (kBins - 1, k + w); return (float) ((cs[(size_t) b + 1] - cs[(size_t) a]) / (b - a + 1)); };
 
             const double hopSec = (double) kHop / fs;
             for (int bi = 0; bi < kMaxBands; ++bi)
@@ -152,9 +172,28 @@ private:
                 const auto& b = (*cfg)[(size_t) bi];
                 auto& sm = smooth[(size_t) bi];
                 if (! b.active) { std::fill (sm.begin(), sm.end(), 0.f); continue; }
-                const int m = (int) std::lround ((1.0 - std::clamp (b.density, 0.0, 1.0)) * 6.0);   // densidad: menos densidad = nivel más suavizado entre bins
+                const bool ext = b.useExt && haveExt;
+                const auto& Ls = ext ? Le : L; const auto& cs = ext ? cumE : cum;
+                const int m = (int) std::lround ((1.0 - std::clamp (b.density, 0.0, 1.0)) * 6.0);   // densidad baja = zonas anchas (nivel suavizado entre bins)
                 const double ca = std::exp (-hopSec / std::max (0.001, b.attMs * 0.001)), cr = std::exp (-hopSec / std::max (0.001, b.relMs * 0.001));
-                const double slope = 1.0 - 1.0 / std::max (1.0, b.ratio), knee = std::max (0.0, b.kneeDb);
+                const bool autoThr = b.thrDb > -0.05;
+                const double slope = b.expand ? std::max (0.0, b.ratio - 1.0) : 1.0 - 1.0 / std::max (1.0, b.ratio), knee = std::max (0.0, b.kneeDb);
+
+                // sidechain libre: un único nivel (dB) de la banda scFreq/scQ para todo el fotograma
+                double scOver = 0.0;
+                if (b.scFree)
+                {
+                    const double bw = 2.0 * std::asinh (1.0 / (2.0 * std::max (0.1, b.scQ))) / std::log (2.0);
+                    const int k0 = std::max (1, (int) std::floor (b.scFreq * std::pow (2.0, -bw * 0.5) * kN / fs)), k1 = std::min (kBins - 1, std::max (k0, (int) std::ceil (b.scFreq * std::pow (2.0, bw * 0.5) * kN / fs)));
+                    double pw = 0.0;
+                    for (int k = k0; k <= k1; ++k) pw += std::pow (10.0, Ls[(size_t) k] / 10.0);
+                    const float lvl = (float) (10.0 * std::log10 (pw + 1e-12));
+                    float& ref = autoRef[(size_t) bi];
+                    const double cf = std::exp (-hopSec / 2.0);   // referencia lenta (2 s) para el modo automático
+                    ref = (float) (cf * ref + (1.0 - cf) * lvl);
+                    scOver = autoThr ? lvl - (ref + 3.0) : lvl - b.thrDb;
+                }
+                std::array<double, kBins> tg {};
                 for (int k = 1; k < kBins; ++k)
                 {
                     const double f = (double) k * fs / kN;
@@ -162,19 +201,42 @@ private:
                     double target = 0.0;
                     if (w > 1e-3)
                     {
-                        const double over = (m > 0 ? avg (k, m) : L[(size_t) k]) - env[(size_t) k] - b.thrDb;
+                        double over;
+                        if (b.scFree) over = scOver;
+                        else
+                        {
+                            const float lv = Ls[(size_t) k];
+                            over = autoThr ? lv - avgOf (cs, k, std::max (3, (int) std::lround (k * 0.14))) - 6.0 : lv - b.thrDb;
+                        }
+                        if (b.expand) over = -over;     // expandir: actua por debajo del umbral
                         double e;
                         if (knee > 0.0 && over > -knee * 0.5 && over < knee * 0.5) e = (over + knee * 0.5) * (over + knee * 0.5) / (2.0 * knee);
                         else e = std::max (0.0, over);
                         target = -std::min (b.depthDb, e * slope) * w;
                     }
+                    tg[(size_t) k] = target;
+                }
+                // densidad: baja = la reducción se extiende a los bins vecinos (zonas anchas); alta = solo el bin que supera el umbral
+                if (m > 0 && ! b.expand)   // (al expandir no se extiende: la reducción caería sobre los bins fuertes)
+                {
+                    std::array<double, kBins> d = tg;
+                    for (int k = 1; k < kBins; ++k)
+                    {
+                        const int wdt = std::max (m, (int) std::lround (k * 0.02 * m));
+                        double mn = 0.0;
+                        for (int j = std::max (1, k - wdt); j <= std::min (kBins - 1, k + wdt); ++j) mn = std::min (mn, tg[(size_t) j] * (1.0 - 0.5 * std::abs (j - k) / (wdt + 1)));
+                        d[(size_t) k] = mn;
+                    }
+                    tg = d;
+                }
+                for (int k = 1; k < kBins; ++k)
+                {
                     const double cur = sm[(size_t) k];
-                    const double c = target < cur ? ca : cr;      // más reducción = ataque; menos = release
-                    sm[(size_t) k] = (float) (c * cur + (1.0 - c) * target);
+                    const double c = tg[(size_t) k] < cur ? ca : cr;      // más reducción = ataque; menos = release
+                    sm[(size_t) k] = (float) (c * cur + (1.0 - c) * tg[(size_t) k]);
                     gdb[(size_t) k] += sm[(size_t) k];
                 }
             }
-            (void) pre;
         }
         else
             for (int bi = 0; bi < kMaxBands; ++bi) std::fill (smooth[(size_t) bi].begin(), smooth[(size_t) bi].end(), 0.f);

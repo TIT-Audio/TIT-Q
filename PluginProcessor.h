@@ -36,6 +36,7 @@ public:
     void setStateInformation (const void*, int) override;
 
     titq::BandSettings readBandSettings (int band) const;
+    titq::SpBand readSpBand (int band) const;     // ajustes SP de una banda (la interfaz los usa para dibujar la sombra)
 
     // ---- ajustes globales (fichero TITQ.settings, "clave = valor") ----
     static juce::File settingsFile();
@@ -65,7 +66,7 @@ private:
         std::atomic<float> *used, *on, *type, *freq, *gain, *q, *slope, *boost, *atten, *solo,
                            *dyn, *dyndir, *range, *thr, *ratio, *attack, *release, *knee,
                            *scsrc, *scfree, *scfreq, *scq, *chmode,
-                           *sp, *spthr, *spdepth, *spratio, *spknee, *spatt, *sprel, *spdens, *splo, *sphi;
+                           *sp, *spthr, *spdepth, *spratio, *spknee, *spatt, *sprel, *spdens, *splo, *sphi, *spdir, *spsrc, *spscfree, *spscfreq, *spscq;
     };
 
     struct BandRuntime
@@ -86,7 +87,7 @@ private:
     };
 
     // dinamica espectral (SP): una sola pasada STFT para todas las bandas con SP; solo anade latencia mientras alguna banda la usa
-    void runSpectral (juce::AudioBuffer<float>& main, int numCh, int total);
+    void runSpectral (juce::AudioBuffer<float>& main, int numCh, int total, const juce::AudioBuffer<float>* ext);
     void setBaseLatency (int samples);
     void handleAsyncUpdate() override;
     titq::SpectralEngine spEngine;
