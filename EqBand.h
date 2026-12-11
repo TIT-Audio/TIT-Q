@@ -101,6 +101,20 @@ inline double apLowCorner (double f, double g) noexcept
     return c * std::pow (a / 6.5, -0.10) * (g < 0.0 ? 1.04 : 1.0);
 }
 
+// Los shelves emulados solo existen en el rango medido: fuera de él no hay datos (y el shelf se abriría sobre todo el espectro).
+// Dentro del rango la frecuencia es libre. Devuelve false si el tipo no tiene límites.
+inline bool shelfFreqLimits (int t, double& lo, double& hi) noexcept
+{
+    switch (t)
+    {
+        case SLTITLowShelf:  lo = kSltitLfLabel[0]; hi = kSltitLfLabel[2]; return true;
+        case SLTITHighShelf: lo = kSltitHfLabel[0]; hi = kSltitHfLabel[2]; return true;
+        case APTITLowShelf:  lo = kApLfLabel[0];    hi = kApLfLabel[6];    return true;
+        case APTITHighShelf: lo = kApHfLabel[0];    hi = kApHfLabel[6];    return true;
+        default: return false;
+    }
+}
+
 // BOOBTEC High (banda de agudos): modelo medido contra el original (ruido rosa); incluye curvas de los mandos y la interaccion Boost+Atten.
 constexpr double kBoobHighSteps[7] = { 3000.0, 4000.0, 5000.0, 8000.0, 10000.0, 12000.0, 16000.0 };
 constexpr double kBoobHighAttSteps[3] = { 5000.0, 10000.0, 20000.0 };
@@ -349,7 +363,8 @@ public:
         };
 
         const double nyq = 0.49 * fs;
-        const double f = std::clamp ((double) s.freq, 10.0, nyq);
+        double f = std::clamp ((double) s.freq, 10.0, nyq);
+        { double sl, sh; if (shelfFreqLimits (s.type, sl, sh)) f = std::clamp (f, sl, std::min (sh, nyq)); }   // shelves emulados: solo el rango medido
         const double g = (double) s.gain * dyn;
         const double q = std::max (0.025, (double) s.q);
 

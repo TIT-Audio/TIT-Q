@@ -1112,6 +1112,11 @@ void TitQEditor::timerCallback()
             setParamGesture (pid (selected, "freq"), 10000.f);
             setParamGesture (pid (selected, "slope"), 48.f);   // Atten Sel en 10 kHz
         }
+        else if (double sl = 0, sh = 0; shelfFreqLimits (tNow, sl, sh))
+        {   // shelves emulados: la frecuencia no puede salirse del rango medido
+            const double fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
+            if (fNow < sl - 0.01 || fNow > sh + 0.01) setParamGesture (pid (selected, "freq"), (float) juce::jlimit (sl, sh, fNow));
+        }
         else if (tNow == BOOBTEC)
         {   // BOOBTEC Low solo tiene los 4 pasos fijos de graves
             const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
@@ -1363,7 +1368,8 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
     }
     if (dragSc) { setParam (pid (selected, "scfreq"), xToFreq (e.position.x)); return; }
     if (dragBand < 0) return;
-    setParam (pid (dragBand, "freq"), xToFreq (e.position.x));
+    const int type0 = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
+    { double fl = 20.0, fh = 1.0e9; double xf = xToFreq (e.position.x); if (shelfFreqLimits (type0, fl, fh)) xf = juce::jlimit (fl, fh, xf); setParam (pid (dragBand, "freq"), (float) xf); }
     const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
     if (nodeIsDraggableInGain (type))
     {
