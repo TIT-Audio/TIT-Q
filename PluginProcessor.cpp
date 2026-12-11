@@ -347,7 +347,7 @@ titq::SpBand TitQProcessor::readSpBand (int b) const
             : (type == HighShelf || type == SLTITHighShelf || type == APTITHighShelf || type == TITSKY || type == BOOBTECHigh) ? 2 : 0;
     s.freq = p.freq->load(); s.q = (type == APTIT) ? apTitQ (p.gain->load()) : p.q->load();
     if (type == LowShelf || type == HighShelf || type == TiltShelf || type == TiltFlat || isSltitShelf (type) || isApShelf (type) || type == TITSKY || isBoobtec (type)) s.q = 0.5;
-    s.lo = p.splo->load(); s.hi = p.sphi->load();
+    s.lo = 20.0; s.hi = 20000.0;   // la zona del SP la marca solo la Q de la curva (los parametros splo/sphi ya no se usan)
     s.thrDb = p.spthr->load(); s.depthDb = p.spdepth->load(); s.ratio = p.spratio->load(); s.kneeDb = p.spknee->load();
     s.attMs = p.spatt->load(); s.relMs = p.sprel->load(); s.density = p.spdens->load() * 0.01;
     s.expand = p.spdir->load() > 0.5f; s.useExt = p.spsrc->load() > 0.5f; s.scFree = p.spscfree->load() > 0.5f;
