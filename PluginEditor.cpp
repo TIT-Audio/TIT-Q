@@ -551,7 +551,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
         for (int k = 0; k < 6; ++k) dbBox.addItem (pm + juce::String (sc[k]) + " dB", k + 1);
         gScale = (double) juce::jlimit (3, 30, TitQProcessor::settingInt ("dbStart", 12));
         int best = 2; for (int k = 0; k < 6; ++k) if (sc[k] <= gScale) best = k;
-        gScale = sc[best]; baseScale = gScale;
+        gScale = sc[best]; baseScale = gScale; gShown = gScale;
         dbBox.setSelectedId (best + 1, juce::dontSendNotification);
         dbBox.onChange = [this] { static const int s2[6] = { 3, 6, 12, 18, 24, 30 }; const int i = dbBox.getSelectedId() - 1; if (i >= 0 && i < 6) { gScale = s2[i]; baseScale = s2[i]; repaint(); } };
         addAndMakeVisible (dbBox);
@@ -1334,7 +1334,7 @@ juce::Colour TitQEditor::bandColour (int b) const
 
 float TitQEditor::dbRange() const
 {
-    return (float) gScale;   // ±3 ... ±30 (por defecto ±12; el valor de arranque se elige en Settings)
+    return (float) gShown;   // ±3 ... ±30 (por defecto ±12; el valor de arranque se elige en Settings)
 }
 void TitQEditor::edgeShrink()
 {   // la escala vuelve a bajar sola cuando ya no hace falta (Ajustes: "Baja sola" o "Se queda donde sube"); nunca baja de la escala elegida/de arranque
@@ -1367,7 +1367,7 @@ void TitQEditor::edgeGrow (bool atEdge)
     if (edgeSince == 0) { edgeSince = now; return; }
     if (now - edgeSince < (juce::uint32) growMs) return;   // hay que mantenerse en el borde: un paso cada growMs (Ajustes)
     edgeSince = now;
-    growScaleTo (dbRange() + 0.5);   // un paso de 3 dB cada vez
+    growScaleTo (gScale + 0.5);   // un paso de 3 dB cada vez
 }
 
 void TitQEditor::showScale()
@@ -1558,6 +1558,13 @@ void TitQEditor::timerCallback()
         lastTypeSeen = tNow;
     }
 
+    if (std::abs (gShown - gScale) > 1.0e-3)
+    {   // la escala visible se acerca a la objetivo con suavidad (60 fotogramas/s): nada de saltos al subir o bajar
+        gShown += (gScale - gShown) * 0.16;
+        if (std::abs (gShown - gScale) < 0.02) gShown = gScale;
+        curveDirty = true;
+    }
+
     // la curva se evalúa a la frecuencia de muestreo real del filtrado (con oversampling), igual que el audio
     // (en fase lineal el filtro se calcula a 4x, sin la deformación del bilineal cerca de Nyquist)
     const int osIdx = juce::jlimit (0, 3, (int) std::lround (proc.apvts.getRawParameterValue ("os")->load()));
@@ -1632,7 +1639,7 @@ void TitQEditor::timerCallback()
 
     if (! meterOn && specTick && ! spLinePre.isEmpty()) { spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); }
     if (dragBand >= 0 && nodeIsDraggableInGain ((int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load())))
-        edgeGrow (std::abs (proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load()) >= dbRange() - 0.05f);
+        edgeGrow (std::abs (proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load()) >= (float) gScale - 0.05f);
     else if (dragBand < 0 && dragRangeBand < 0) edgeSince = 0;
     if ((tick % 6) == 0) edgeShrink();
     if ((tick % 60) == 0) reloadColours();   // recoge los cambios de colores hechos en Settings
@@ -2119,7 +2126,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         if (TitQProcessor::settingInt ("dbGrow", 1) == 1)
         {
             const float g = proc.apvts.getRawParameterValue (pid (dragRangeBand, "gain"))->load();
-            edgeGrow (std::abs (g + r) >= dbRange() - 0.05f);
+            edgeGrow (std::abs (g + r) >= (float) gScale - 0.05f);
         }
         repaint (displayArea().toNearestInt().expanded (4));
         return;
@@ -2140,7 +2147,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
     {
         const float g = yToDb (e.position.y);
         setParam (pid (dragBand, "gain"), g);
-        edgeGrow (std::abs (g) >= dbRange() - 0.05f);
+        edgeGrow (std::abs (g) >= (float) gScale - 0.05f);
     }
     else if (isBoobtec (type))   // BOOBTEC: arriba/abajo = control Boost (BOOB), 0..10; 1/4 de la altura del grafico = recorrido completo
         setParam (pid (dragBand, "boost"), juce::jlimit (0.f, 10.f, dragBoost0 + (dragStartY - e.position.y) / (displayArea().getHeight() * 0.25f) * 10.f));
@@ -2343,7 +2350,7 @@ void TitQEditor::paint (juce::Graphics& g)
     {
         const float rangeNow = dbRange();
         const int keyLang = titlang::isEn() ? 1 : 0;
-        if (bgCache.isNull() || bgCache.getWidth() != getWidth() || bgCache.getHeight() != getHeight() || cacheRangeDb != rangeNow
+        if (bgCache.isNull() || bgCache.getWidth() != getWidth() || bgCache.getHeight() != getHeight()
             || cacheViewMin != fMinView() || cacheViewMax != fMaxView() || cacheLang != keyLang)
         {
             cacheRangeDb = rangeNow; cacheViewMin = fMinView(); cacheViewMax = fMaxView(); cacheLang = keyLang;
@@ -2369,17 +2376,8 @@ void TitQEditor::paint (juce::Graphics& g)
                 bg.setColour (juce::Colours::white.withAlpha (strong ? 0.14f : 0.06f));
                 bg.drawVerticalLine ((int) freqToX (f), disp.getY(), disp.getBottom());
             }
-            const float dbLines[] = { -rangeNow, -rangeNow * 0.5f, rangeNow * 0.5f, rangeNow };
-            bg.setColour (juce::Colours::white.withAlpha (0.10f));
-            for (float db : dbLines) bg.drawHorizontalLine ((int) dbToY (db), disp.getX(), disp.getRight());
-            bg.setColour (juce::Colours::white.withAlpha (0.28f));
-            bg.drawHorizontalLine ((int) dbToY (0.f), disp.getX(), disp.getRight());
-
             bg.setFont (10.f * s);
             bg.setColour (juce::Colours::white.withAlpha (0.6f));
-            for (float db : { -rangeNow, -rangeNow * 0.5f, 0.f, rangeNow * 0.5f, rangeNow })
-                bg.drawText (fmtDb (db), (int) disp.getX() + 4, (int) dbToY (db) - 13, 40, 12, juce::Justification::left);
-
             // escala de frecuencias inferior (20k se escribe a la izquierda de su línea y 21k a la derecha para que no se pisen)
             for (int i = 0; i < kNumFreqLabels; ++i)
             {
@@ -2395,6 +2393,19 @@ void TitQEditor::paint (juce::Graphics& g)
         }
     }
     g.drawImageAt (bgCache, 0, 0);
+    {   // rejilla y numeros de dB: se dibujan en vivo (pocas lineas) para que la escala pueda animarse sin rehacer el fondo
+        const float rangeNow = dbRange(), s0 = (float) scale;
+        const auto disp0 = displayArea();
+        const float dbLines[] = { -rangeNow, -rangeNow * 0.5f, rangeNow * 0.5f, rangeNow };
+        g.setColour (juce::Colours::white.withAlpha (0.10f));
+        for (float db : dbLines) g.drawHorizontalLine ((int) dbToY (db), disp0.getX(), disp0.getRight());
+        g.setColour (juce::Colours::white.withAlpha (0.28f));
+        g.drawHorizontalLine ((int) dbToY (0.f), disp0.getX(), disp0.getRight());
+        g.setFont (10.f * s0);
+        g.setColour (juce::Colours::white.withAlpha (0.6f));
+        for (float db : { -rangeNow, -rangeNow * 0.5f, 0.f, rangeNow * 0.5f, rangeNow })
+            g.drawText (fmtDb (db), (int) disp0.getX() + 4, (int) dbToY (db) - 13, 40, 12, juce::Justification::left);
+    }
 
     const float s = (float) scale;
     const auto disp = displayArea();

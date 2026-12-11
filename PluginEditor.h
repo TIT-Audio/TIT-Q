@@ -123,7 +123,7 @@ private:
     int colMode = 0;                              // 0 = por banda, 1 = por rango de frecuencia
     void reloadColours();
     juce::Colour bandColour (int b) const;
-    double gScale = 12.0;                        // escala de dB visible (±3..±30), como TIT MB
+    double gScale = 12.0, gShown = 12.0;           // gScale = escala objetivo; gShown = la que se ve (se acerca suave, sin saltos)                        // escala de dB visible (±3..±30), como TIT MB
     void growScaleTo (double db);                // modo "crece sola": sube la escala al siguiente paso si hace falta
 
     // crear / borrar bandas
