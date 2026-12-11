@@ -3,6 +3,7 @@
 // STFT de 2048 puntos (Hann, solape del 75 %), una sola pasada para todas las bandas con SP. Latencia fija = kN muestras.
 // Sin dependencias de JUCE (se puede probar fuera del plugin).
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cmath>
 #include <complex>
@@ -31,6 +32,14 @@ public:
     static constexpr int kN = 2048, kHop = 512, kBins = kN / 2 + 1, kMaxBands = 32;   // = kNumBands (se comprueba en PluginProcessor.cpp)
     static constexpr int latency() { return kN; }
 
+    // reduccion total actual (dB; <= 0 al reducir) a una frecuencia, interpolada entre bins: la interfaz la dibuja sobre la curva rosa en vivo
+    float publishedDb (double f) const noexcept
+    {
+        const double pos = std::clamp (f * (double) kN / std::max (1.0, fs), 0.0, (double) kBins - 1.001);
+        const int k = (int) pos; const float fr = (float) (pos - (double) k);
+        return pubDb[(size_t) k].load (std::memory_order_relaxed) * (1.f - fr) + pubDb[(size_t) k + 1].load (std::memory_order_relaxed) * fr;
+    }
+
     void prepare (double sampleRate)
     {
         fs = sampleRate;
@@ -50,6 +59,7 @@ public:
         }
         wp = 0; sinceFrame = 0; outRead = 0; outFill = kHop;   // la cola arranca con kHop ceros: con los fotogramas que empiezan en kHop la latencia total es kN
         for (auto& s : smooth) s.assign (kBins, 0.f);
+        for (auto& v : pubDb) v.store (0.f, std::memory_order_relaxed);
     }
 
     // procesa en el sitio; numCh = 1 o 2; los detectores usan la suma de ambos canales (la reducción es igual en los dos: no mueve la imagen)
@@ -81,6 +91,7 @@ private:
     std::vector<float> extRing;
     bool haveExt = false;
     std::array<float, kMaxBands> autoRef {};
+    std::array<std::atomic<float>, kBins> pubDb {};   // reduccion total del ultimo fotograma (para dibujarla)
     int wp = 0, sinceFrame = 0, outRead = 0, outFill = 0;
     std::array<std::vector<float>, kMaxBands> smooth;   // reducción (dB, <= 0) suavizada en el tiempo, por banda y por bin
     const std::array<SpBand, kMaxBands>* cfg = nullptr;
@@ -245,6 +256,7 @@ private:
         else
             for (int bi = 0; bi < kMaxBands; ++bi) std::fill (smooth[(size_t) bi].begin(), smooth[(size_t) bi].end(), 0.f);
 
+        for (int k = 0; k < kBins; ++k) pubDb[(size_t) k].store (std::clamp (gdb[(size_t) k], -60.f, 30.f), std::memory_order_relaxed);
         for (int c = 0; c < numCh; ++c)
         {
             auto& x = X[(size_t) c];

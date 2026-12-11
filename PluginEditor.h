@@ -18,6 +18,8 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
@@ -191,6 +193,18 @@ private:
     juce::Point<float> marqueeStart, marqueeNow;
     float dragStartY = 0.f, dragBoost0 = 0.f;   // BOOBTEC: arrastrar el nodo arriba/abajo mueve el control Boost (BOOB)
     bool dragSc = false;
+    // cache de curvas: se recalculan en el temporizador (y solo si la banda cambio), no en cada repintado
+    struct CurveSig { titq::BandSettings live, still, full; double scL = 0, scS = 0, scF = 0; bool valid = false; };
+    std::array<CurveSig, titq::kNumBands> curveSig;
+    std::array<std::vector<float>, titq::kNumBands> magView, magGhost, magFull;   // dB por columna de la grafica
+    std::array<bool, titq::kNumBands> magOn {};                                    // la banda tiene curva que dibujar
+    std::vector<double> stepFreq;                                                  // frecuencia de cada columna
+    std::vector<float> totalDb, totalGhostDb;                                      // curva total en vivo (con SP) y curva en reposo
+    int cacheSteps = 0; double cacheFs = 0.0, cacheFMin = 0.0, cacheFMax = 0.0; float cacheW = 0.f;
+    bool curveAtX (float x, float& yOut) const;                                    // y de la curva total en una x de la grafica
+    bool curveHover (juce::Point<float> p, juce::Point<float>& snapped) const;     // el puntero esta cerca de la curva (se ve el circulito)
+    bool hoverOn = false; juce::Point<float> hoverPt;
+    juce::Image bgCache;
     int dragRangeBand = -1; float dragRangeY0 = 0.f, dragRange0 = 0.f;   // arrastre de la curva de rango dinamico
     std::unique_ptr<juce::TextEditor> rangeEdit;
 

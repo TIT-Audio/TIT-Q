@@ -627,7 +627,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     setResizeLimits (880, 491, 1376, 768);
     getConstrainer()->setFixedAspectRatio (1376.0 / 768.0);
     setSize (1100, 614);
-    startTimerHz (60);
+    startTimerHz (30);
 }
 
 TitQEditor::~TitQEditor()
@@ -1223,25 +1223,57 @@ void TitQEditor::timerCallback()
     osBox.setEnabled (! linear);
     lpqBox.setEnabled (linear);
 
-    for (int b = 0; b < kNumBands; ++b)
-    {
-        const auto s = proc.readBandSettings (b);
-        const bool dynOn = isDynActive (b);
-        const double range = (double) proc.apvts.getRawParameterValue (pid (b, "range"))->load();
-        const double amount = (double) proc.dynAmount[(size_t) b].load();
+    {   // curvas de las bandas: se rediseñan y se evaluan solo cuando cambia algo (antes se hacia en cada fotograma para las 32)
+        const auto disp = displayArea();
+        const int steps = juce::jmax (2, (int) (disp.getWidth() / 2));
+        const bool grid = steps != cacheSteps || viewFs != cacheFs || fMinView() != cacheFMin || fMaxView() != cacheFMax || disp.getWidth() != cacheW;
+        if (grid)
+        {
+            cacheSteps = steps; cacheFs = viewFs; cacheFMin = fMinView(); cacheFMax = fMaxView(); cacheW = disp.getWidth();
+            stepFreq.assign ((size_t) steps + 1, 0.0);
+            for (int i = 0; i <= steps; ++i) stepFreq[(size_t) i] = xToFreq (disp.getX() + disp.getWidth() * (float) i / (float) steps);
+            for (auto& cs : curveSig) cs.valid = false;
+        }
+        totalDb.assign ((size_t) steps + 1, 0.f); totalGhostDb.assign ((size_t) steps + 1, 0.f);
+        for (int b = 0; b < kNumBands; ++b)
+        {
+            auto& cs = curveSig[(size_t) b];
+            magOn[(size_t) b] = false;
+            if (! isBandUsed (b)) { cs.valid = false; continue; }
+            const auto s = proc.readBandSettings (b);
+            const bool dynOn = isDynActive (b);
+            const double range = (double) proc.apvts.getRawParameterValue (pid (b, "range"))->load();
+            const double amount = (double) proc.dynAmount[(size_t) b].load();
 
-        BandSettings live, still;
-        const double scLive  = applyDynamics (s, dynOn, range, amount, live);
-        const double scStill = applyDynamics (s, dynOn, range, 0.0,    still);
-        BandSettings full;
-        const double scFull = applyDynamics (s, dynOn, range, 1.0, full);
-        fullBands[(size_t) b].design (full, viewFs, scFull);
-        viewBands[(size_t) b].design (live,  viewFs, scLive);
-        ghostBands[(size_t) b].design (still, viewFs, scStill);
+            BandSettings live, still, full;
+            const double scLive  = applyDynamics (s, dynOn, range, amount, live);
+            const double scStill = applyDynamics (s, dynOn, range, 0.0,    still);
+            const double scFull  = applyDynamics (s, dynOn, range, 1.0,    full);
+            if (! cs.valid || live != cs.live || still != cs.still || full != cs.full || scLive != cs.scL || scStill != cs.scS || scFull != cs.scF)
+            {
+                fullBands[(size_t) b].design (full, viewFs, scFull);
+                viewBands[(size_t) b].design (live,  viewFs, scLive);
+                ghostBands[(size_t) b].design (still, viewFs, scStill);
+                cs.live = live; cs.still = still; cs.full = full; cs.scL = scLive; cs.scS = scStill; cs.scF = scFull; cs.valid = true;
+                auto& mv = magView[(size_t) b]; auto& mg = magGhost[(size_t) b]; auto& mf = magFull[(size_t) b];
+                mv.assign ((size_t) steps + 1, 0.f); mg.assign ((size_t) steps + 1, 0.f); mf.assign ((size_t) steps + 1, 0.f);
+                for (int i = 0; i <= steps; ++i)
+                {
+                    const double f = stepFreq[(size_t) i];
+                    mv[(size_t) i] = (float) viewBands[(size_t) b].magnitudeDb (f, viewFs);
+                    mg[(size_t) i] = (float) ghostBands[(size_t) b].magnitudeDb (f, viewFs);
+                    if (dynOn) mf[(size_t) i] = (float) fullBands[(size_t) b].magnitudeDb (f, viewFs);
+                }
+            }
+            magOn[(size_t) b] = true;
+            for (int i = 0; i <= steps; ++i) { totalDb[(size_t) i] += magView[(size_t) b][(size_t) i]; totalGhostDb[(size_t) i] += magGhost[(size_t) b][(size_t) i]; }
+        }
+        // SP: la curva rosa baila con la reduccion real que hace el motor espectral en cada frecuencia
+        for (int i = 0; i <= steps; ++i) totalDb[(size_t) i] += proc.spReductionDb (stepFreq[(size_t) i]);
     }
 
     // analizador FFT a 30 Hz con suavizado (sube rápido, baja más despacio)
-    if ((++tick & 1) == 0)
+    ++tick;
     {
         const double sr = proc.currentSampleRate.load();
         if (sr != specFs) { specFs = sr; specPre.prepare (sr); specPost.prepare (sr); }
@@ -1258,7 +1290,7 @@ void TitQEditor::timerCallback()
 juce::Rectangle<float> TitQEditor::displayArea() const
 {
     const float s = (float) scale;
-    return { 40.f * s, 50.f * s, 1020.f * s, 540.f * s };
+    return { 40.f * s, 50.f * s, 1020.f * s, 508.f * s };
 }
 juce::Rectangle<float> TitQEditor::scStrip() const
 {
@@ -1443,6 +1475,50 @@ bool TitQEditor::keyPressed (const juce::KeyPress& k)
 }
 
 
+bool TitQEditor::curveAtX (float x, float& yOut) const
+{
+    const auto d = displayArea();
+    if (cacheSteps < 2 || (int) totalDb.size() != cacheSteps + 1 || d.getWidth() <= 0.f) return false;
+    const float pos = juce::jlimit (0.f, (float) cacheSteps - 0.001f, (x - d.getX()) / d.getWidth() * (float) cacheSteps);
+    const int i = (int) pos; const float fr = pos - (float) i;
+    yOut = dbToY (totalDb[(size_t) i] * (1.f - fr) + totalDb[(size_t) i + 1] * fr);
+    return true;
+}
+
+bool TitQEditor::curveHover (juce::Point<float> p, juce::Point<float>& snapped) const
+{
+    const auto d = displayArea();
+    if (! d.contains (p) || dragBand >= 0 || dragRangeBand >= 0 || dragSc || dragPiano) return false;
+    if (! panelRect.isEmpty() && panelRect.contains (p.toInt())) return false;
+    if (showPiano && pianoRect().contains (p)) return false;
+    if (isBandUsed (selected) && isFreeScOn (selected) && scStrip().contains (p)) return false;
+    if (findNode (p) >= 0 || findDynCurve (p) >= 0) return false;
+    float yc = 0.f;
+    if (! curveAtX (p.x, yc)) return false;
+    if (std::abs (p.y - yc) > 14.f * (float) scale) return false;
+    snapped = { p.x, yc };
+    return true;
+}
+
+void TitQEditor::mouseMove (const juce::MouseEvent& e)
+{
+    juce::Point<float> sp;
+    const bool on = ! e.mods.isAltDown() && curveHover (e.position, sp);
+    if (on != hoverOn || (on && sp != hoverPt))
+    {
+        const auto old = hoverPt;
+        hoverOn = on; hoverPt = sp;
+        const int m = (int) (16.f * (float) scale);
+        repaint (juce::Rectangle<int> ((int) hoverPt.x - m, (int) hoverPt.y - m, 2 * m, 2 * m));
+        repaint (juce::Rectangle<int> ((int) old.x - m, (int) old.y - m, 2 * m, 2 * m));
+    }
+}
+
+void TitQEditor::mouseExit (const juce::MouseEvent&)
+{
+    if (hoverOn) { hoverOn = false; repaint (displayArea().toNearestInt().expanded (4)); }
+}
+
 int TitQEditor::findDynCurve (juce::Point<float> p) const
 {
     const auto d = displayArea();
@@ -1569,7 +1645,28 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
         return;
     }
     if (hit < 0 && displayArea().contains (e.position))
-    {   // zona vacía: si se arrastra se dibuja un recuadro de selección; si solo es un clic, se crea la banda al soltar
+    {
+        juce::Point<float> sp;
+        if (curveHover (e.position, sp))
+        {   // sobre la curva (se ve el circulito): un clic crea la banda y se puede arrastrar enseguida
+            hoverOn = false;
+            const int nb = createNewBandAt (sp);
+            if (nb >= 0)
+            {
+                lastCreateMs = juce::Time::getMillisecondCounter();
+                if (isBandOn (nb) && nodeIsDraggableInGain ((int) std::lround (proc.apvts.getRawParameterValue (pid (nb, "type"))->load())))
+                {
+                    dragBand = nb; dragFreqLocked = false;
+                    dragStartY = e.position.y; dragBoost0 = proc.apvts.getRawParameterValue (pid (nb, "boost"))->load();
+                    proc.apvts.getParameter (pid (nb, "freq"))->beginChangeGesture();
+                    proc.apvts.getParameter (pid (nb, "gain"))->beginChangeGesture();
+                    proc.apvts.getParameter (pid (nb, "boost"))->beginChangeGesture();
+                }
+            }
+            grabKeyboardFocus(); repaint();
+            return;
+        }
+        // fuera de la curva: arrastrar dibuja un recuadro de selección (un clic suelto solo quita la selección)
         marqueeActive = true; marqueeMoved = false; marqueeAdd = e.mods.isShiftDown() || e.mods.isCommandDown();
         marqueeStart = marqueeNow = e.position;
         grabKeyboardFocus();
@@ -1655,8 +1752,7 @@ void TitQEditor::mouseUp (const juce::MouseEvent& e)
             multiSel = sel;
             if (first >= 0) selectBand (first);
         }
-        else if (multiSel != 0) multiSel = 0;          // clic en vacío: se quita la selección múltiple (no se crea banda)
-        else emptyClick (marqueeStart);
+        else multiSel = 0;                             // clic suelto en vacío: se quita la selección múltiple (la banda se crea en la curva o con doble clic)
         repaint();
         return;
     }
@@ -1684,6 +1780,7 @@ void TitQEditor::mouseDoubleClick (const juce::MouseEvent& e)
     {
         const int cb = findDynCurve (e.position);
         if (cb >= 0) { selectBand (cb); showRangeEditor (cb); return; }
+        if (displayArea().contains (e.position) && createNewBandAt (e.position) >= 0) lastCreateMs = juce::Time::getMillisecondCounter();   // doble clic en vacío: crea la banda donde se pulsa
         return;
     }
     if (cfg.bandDoubleClick == "ToggleOnOff")  toggleParam (pid (hit, "on"));
@@ -1798,7 +1895,14 @@ void TitQEditor::buildSpectrumPaths (const titspec::StereoSpectrum& sp, juce::Pa
 void TitQEditor::paint (juce::Graphics& g)
 {
     // FONDO: la imagen del plugin (background.jpg)
-    g.drawImage (background, getLocalBounds().toFloat(), juce::RectanglePlacement::fillDestination);
+    if (bgCache.isNull() || bgCache.getWidth() != getWidth() || bgCache.getHeight() != getHeight())
+    {   // el fondo se reescala una sola vez por tamaño (antes se reescalaba entero en cada fotograma)
+        bgCache = juce::Image (juce::Image::ARGB, juce::jmax (1, getWidth()), juce::jmax (1, getHeight()), false);
+        juce::Graphics bg (bgCache);
+        bg.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        bg.drawImage (background, getLocalBounds().toFloat(), juce::RectanglePlacement::fillDestination);
+    }
+    g.drawImageAt (bgCache, 0, 0);
 
     const float s = (float) scale;
     const auto disp = displayArea();
@@ -1924,22 +2028,17 @@ void TitQEditor::paint (juce::Graphics& g)
     bool anyDyn = false;
     for (int b = 0; b < kNumBands; ++b) anyDyn = anyDyn || isDynActive (b);
 
-    const int steps = juce::jmax (2, (int) (disp.getWidth() / 2));
-    for (int i = 0; i <= steps; ++i)
-    {
-        const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
-        const double f = xToFreq (x);
-        double db = 0.0, dbG = 0.0;
-        for (int b = 0; b < kNumBands; ++b)
+    const int steps = cacheSteps;
+    const bool haveCache = steps >= 2 && (int) totalDb.size() == steps + 1;
+    if (haveCache)
+        for (int i = 0; i <= steps; ++i)
         {
-            db  += viewBands[(size_t) b].magnitudeDb (f, viewFs);
-            dbG += ghostBands[(size_t) b].magnitudeDb (f, viewFs);
+            const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
+            const float y  = dbToY (totalDb[(size_t) i]);
+            const float yG = dbToY (totalGhostDb[(size_t) i]);
+            if (i == 0) { curve.startNewSubPath (x, y); ghost.startNewSubPath (x, yG); }
+            else        { curve.lineTo (x, y);          ghost.lineTo (x, yG); }
         }
-        const float y  = dbToY ((float) db);
-        const float yG = dbToY ((float) dbG);
-        if (i == 0) { curve.startNewSubPath (x, y); ghost.startNewSubPath (x, yG); }
-        else        { curve.lineTo (x, y);          ghost.lineTo (x, yG); }
-    }
     // relleno translúcido de cada banda (su propia curva contra la línea de 0 dB), con el color de la banda
     {
         juce::Graphics::ScopedSaveState ss (g);
@@ -1947,12 +2046,12 @@ void TitQEditor::paint (juce::Graphics& g)
         const float y0 = dbToY (0.f);
         for (int b = 0; b < kNumBands; ++b)
         {
-            if (! isBandUsed (b) || ! isBandOn (b)) continue;
+            if (! haveCache || ! magOn[(size_t) b] || ! isBandOn (b)) continue;
             std::vector<float> xs, ys; float dev = 0.f;
             for (int i = 0; i <= steps; ++i)
             {
                 const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
-                const float y = dbToY ((float) viewBands[(size_t) b].magnitudeDb (xToFreq (x), viewFs));
+                const float y = dbToY (magView[(size_t) b][(size_t) i]);
                 xs.push_back (x); ys.push_back (y); dev = juce::jmax (dev, std::abs (y - y0));
             }
             if (dev < 0.6f) continue;
@@ -1971,16 +2070,15 @@ void TitQEditor::paint (juce::Graphics& g)
     // sombra de color de cada banda dinámica: el hueco entre su curva en reposo y su curva con la dinámica a fondo (muy transparente)
     for (int b = 0; b < kNumBands; ++b)
     {
-        if (! isDynActive (b) || isBoobtec ((int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load()))) continue;
+        if (! haveCache || ! magOn[(size_t) b] || ! isDynActive (b) || isBoobtec ((int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load()))) continue;
         juce::Path sh, edge;
         std::vector<float> xs, ys0, ys1;
         for (int i = 0; i <= steps; ++i)
         {
             const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
-            const double f = xToFreq (x);
             xs.push_back (x);
-            ys0.push_back (dbToY ((float) ghostBands[(size_t) b].magnitudeDb (f, viewFs)));
-            ys1.push_back (dbToY ((float) fullBands[(size_t) b].magnitudeDb (f, viewFs)));
+            ys0.push_back (dbToY (magGhost[(size_t) b][(size_t) i]));
+            ys1.push_back (dbToY (magFull[(size_t) b][(size_t) i]));
         }
         for (size_t i = 0; i < xs.size(); ++i) { if (i == 0) { sh.startNewSubPath (xs[i], ys0[i]); edge.startNewSubPath (xs[i], ys1[i]); } else { sh.lineTo (xs[i], ys0[i]); edge.lineTo (xs[i], ys1[i]); } }
         for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], ys1[i]);
@@ -1995,14 +2093,14 @@ void TitQEditor::paint (juce::Graphics& g)
     for (int b = 0; b < kNumBands; ++b)
     {
         const auto sb = proc.readSpBand (b);
-        if (! sb.active) continue;
+        if (! sb.active || ! haveCache || ! magOn[(size_t) b]) continue;
         juce::Path sh, edge;
         std::vector<float> xs, y0s, y1s;
         for (int i = 0; i <= steps; ++i)
         {
             const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
-            const double f = xToFreq (x);
-            const double base = ghostBands[(size_t) b].magnitudeDb (f, viewFs);
+            const double f = stepFreq[(size_t) i];
+            const double base = magGhost[(size_t) b][(size_t) i];
             xs.push_back (x); y0s.push_back (dbToY ((float) base));
             y1s.push_back (dbToY ((float) (base + sb.depthDb * titq::SpectralEngine::zoneWeight (sb, f))));
         }
@@ -2023,6 +2121,15 @@ void TitQEditor::paint (juce::Graphics& g)
     g.strokePath (curve, juce::PathStrokeType (7.f * s));
     g.setColour (kPink2);
     g.strokePath (curve, juce::PathStrokeType (2.2f * s));
+
+    // circulito de creacion: aparece sobre la curva al pasar el ratón; ahí se crea la banda con un clic (fuera de la curva, arrastrar dibuja el recuadro de selección)
+    if (hoverOn && dragBand < 0 && dragRangeBand < 0 && ! marqueeActive)
+    {
+        g.setColour (kPink2.withAlpha (0.18f));
+        g.fillEllipse (hoverPt.x - 11.f * s, hoverPt.y - 11.f * s, 22.f * s, 22.f * s);
+        g.setColour (kPink2.withAlpha (0.95f));
+        g.drawEllipse (hoverPt.x - 7.f * s, hoverPt.y - 7.f * s, 14.f * s, 14.f * s, 1.6f * s);
+    }
 
     // marcadores de dinámica: del nodo estático a la ganancia que tiene ahora mismo la banda
     for (int b = 0; b < kNumBands; ++b)
@@ -2124,10 +2231,10 @@ void TitQEditor::resized()
         auto place = [&] (juce::Component& c, int w) { x -= S (w); c.setBounds (x, y, S (w), h); x -= S (4); };
         place (agBtn, 84); place (pianoBtn, 62); place (abCopyBtn, 38); place (abBtn, 28); place (redoBtn, 44); place (undoBtn, 44);
     }
-    {
-        const auto d = displayArea(); const int right = (int) d.getRight() - S (10), y2 = (int) d.getY() + S (36);
-        widthLbl.setBounds (right - S (210), y2, S (44), S (20)); widthSlider.setBounds (right - S (164), y2, S (164), S (20));
-        laLbl.setBounds (right - S (210), y2 + S (22), S (44), S (20));   laSlider.setBounds (right - S (164), y2 + S (22), S (164), S (20));
+    {   // Width y Look: abajo a la izquierda, fuera del espectrometro
+        const auto d = displayArea(); const int x0 = (int) d.getX() + S (4), y = (int) d.getBottom() + S (6), h = S (22);
+        widthLbl.setBounds (x0, y, S (46), h);            widthSlider.setBounds (x0 + S (48), y, S (170), h);
+        laLbl.setBounds (x0 + S (236), y, S (46), h);     laSlider.setBounds (x0 + S (284), y, S (170), h);
     }
     { const auto d = displayArea(); specModeBtn.setBounds ((int) d.getX() + S (10), (int) d.getY() + S (10), S (48), S (22)); }
     eqPresetBox.setBounds (S (664), S (12), S (136), S (26));
