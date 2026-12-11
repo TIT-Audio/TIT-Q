@@ -2,6 +2,7 @@
 #include "Biquad.h"
 #include "CutTable.h"
 #include <array>
+#include <complex>
 
 namespace titq
 {
@@ -296,10 +297,42 @@ inline double apTitQ (double gainDb) noexcept
     return std::clamp (q, 0.05, 4.0);
 }
 
+// Bell con pendiente: campana de orden alto (prototipo Butterworth pasa-bajos llevado a pasa-banda y a digital con la transformada bilineal).
+// L = slope/12 (1..8): los flancos caen 12*L dB/oct y hay 2*L secciones. f1 y f2 son los bordes (donde la ganancia es la mitad en dB).
+inline int steepBell (double fs, double f1, double f2, double gDb, int L, Biquad::Coeffs* out) noexcept
+{
+    using cd = std::complex<double>;
+    const double G = std::pow (10.0, gDb / 20.0), GB = std::sqrt (G);
+    const double eps = std::sqrt ((G * G - GB * GB) / (GB * GB - 1.0));
+    const int M = 2 * L;                                      // polos del prototipo pasa-bajos
+    const double rp = std::pow (eps, -1.0 / M), rz = std::pow (G / eps, 1.0 / M);
+    const double O1 = std::tan (kPi * f1 / fs), O2 = std::tan (kPi * f2 / fs);
+    const double B = O2 - O1, O0sq = O1 * O2;
+    int n = 0;
+    for (int k = 1; k <= L; ++k)
+    {
+        const double th = kPi / 2.0 + (2.0 * k - 1.0) * kPi / (2.0 * M);
+        const cd pp = std::polar (rp, th), zz = std::polar (rz, th);
+        for (int br = 0; br < 2; ++br)
+        {
+            auto root = [&] (cd v) { const cd d = std::sqrt (v * v * (B * B) - 4.0 * O0sq); return (v * B + (br == 0 ? d : -d)) * 0.5; };
+            const cd sp = root (pp), sz = root (zz);
+            const cd zp = (1.0 + sp) / (1.0 - sp), zr = (1.0 + sz) / (1.0 - sz);
+            Biquad::Coeffs c;
+            c.a1 = -2.0 * zp.real(); c.a2 = std::norm (zp);
+            const double nb1 = -2.0 * zr.real(), nb2 = std::norm (zr);
+            const double k0 = (1.0 + c.a1 + c.a2) / (1.0 + nb1 + nb2);   // ganancia 1 en continua (en los extremos la campana vale 0 dB)
+            c.b0 = k0; c.b1 = k0 * nb1; c.b2 = k0 * nb2;
+            out[n++] = c;
+        }
+    }
+    return n;
+}
+
 class EqBand
 {
 public:
-    static constexpr int kMaxStages = 8;
+    static constexpr int kMaxStages = 16;   // la Bell con pendiente usa 2 secciones por cada 12 dB/oct (hasta 96 dB/oct)
 
     // dyn = factor 0..1 que escala la ganancia (lo usa el modo dinámico)
     void design (const BandSettings& s, double fs, double dyn, int rampSamples = 0) noexcept
@@ -322,7 +355,19 @@ public:
 
         switch (s.type)
         {
-            case Bell:   add (Biquad::peak (fs, f, q, g)); break;
+            case Bell:
+            {
+                // Slope <= 17 dB/oct: campana normal. Con 18 o más: campana de orden alto con flancos de 'slope' dB/oct (hasta 96)
+                const int L = std::clamp ((int) std::lround (s.slope / 12.0), 1, kMaxStages / 2);
+                if (s.slope < 18.f || std::abs (g) < 0.02) { add (Biquad::peak (fs, f, q, g)); break; }
+                const double bwOct = 2.0 * std::asinh (0.5 / q) / std::log (2.0);   // ancho de banda en octavas (el de la campana normal)
+                const double r = std::exp2 (0.5 * bwOct);
+                const double f1 = std::clamp (f / r, 5.0, 0.95 * nyq), f2 = std::clamp (f * r, f1 * 1.01, 0.98 * nyq);
+                Biquad::Coeffs cs[kMaxStages];
+                const int cnt = steepBell (fs, f1, f2, g, L, cs);
+                for (int i = 0; i < cnt; ++i) add (cs[i]);
+                break;
+            }
             case SLTIT:  add (Biquad::peak (fs, f, std::clamp (q, kSltitQMin, kSltitQMax), g)); break;
             case TIT250: add (Biquad::peak (fs, f, std::clamp (q, kTit250QMin, kTit250QMax), g)); break;
             case APTIT:  add (Biquad::peak (fs, f, apTitQ (g), g)); break;   // Q bloqueada: depende de los dB

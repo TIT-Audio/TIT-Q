@@ -3,6 +3,14 @@
 static juce::String tr (const char* es, const char* en) { return titlang::tr (es, en); }
 #include <BinaryData.h>
 
+// colores de partida de las bandas: 15 base y, a partir de la 16, los mismos con el tono girado
+static juce::Colour defSlotColour (int i)
+{
+    static const juce::uint32 base[15] = { 0xffff3b9a, 0xff3f8cff, 0xff4fd85a, 0xff9b5cf6, 0xffff9a2e, 0xff22d3ee, 0xffffd93b, 0xffff5252, 0xff7dd87f,
+                                           0xffb388ff, 0xfff48fb1, 0xff4dd0e1, 0xffffb74d, 0xff90caf9, 0xffe6ee9c };
+    return juce::Colour (base[i % 15]).withRotatedHue (0.09f * (float) (i / 15)).withMultipliedBrightness (i >= 15 ? 0.9f : 1.f);
+}
+
 using namespace titq;
 
 static const juce::Colour kPink  (0xffff2e9a);
@@ -39,7 +47,7 @@ class SettingsPanel : public juce::Component
 public:
     explicit SettingsPanel (TitQProcessor& p) : proc (p)
     {
-        setSize (640, 640 + 112 + 400);
+        setSize (640, 640 + 112 + 400 + 60);
 
         auto label = [this] (juce::Label& l, const juce::String& t)
         {
@@ -70,7 +78,7 @@ public:
         label (lblColMode, tr ("Color de la sombra de cada banda", "Colour of each band's shadow"));
         label (lblColors,  tr ("Color de cada banda (clic para cambiarlo)", "Colour of each band (click to change)"));
         label (lblRanges,  tr ("Por rango de frecuencia: desde (Hz)  hasta (Hz)  color", "By frequency range: from (Hz)  to (Hz)  colour"));
-        colModeBox.addItem (tr ("Por banda (1..15)", "By band (1..15)"), 1); colModeBox.addItem (tr ("Por rango de frecuencia", "By frequency range"), 2);
+        colModeBox.addItem (tr ("Por banda (1..32)", "By band (1..32)"), 1); colModeBox.addItem (tr ("Por rango de frecuencia", "By frequency range"), 2);
         colModeBox.setSelectedId (TitQProcessor::settingInt ("colmode", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         colModeBox.onChange = [this] { TitQProcessor::setSettingInt ("colmode", colModeBox.getSelectedId() - 1); };
         addAndMakeVisible (colModeBox);
@@ -79,9 +87,7 @@ public:
             spColBtn.setColour (juce::TextButton::buttonColourId, sc.isNotEmpty() ? juce::Colour::fromString (sc) : juce::Colour (0xff3f8cff));
             spColBtn.setButtonText ("SP"); spColBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
             addAndMakeVisible (spColBtn); }
-        static const juce::uint32 defc[15] = { 0xffff3b9a, 0xff3f8cff, 0xff4fd85a, 0xff9b5cf6, 0xffff9a2e, 0xff22d3ee, 0xffffd93b, 0xffff5252, 0xff7dd87f,
-                                               0xffb388ff, 0xfff48fb1, 0xff4dd0e1, 0xffffb74d, 0xff90caf9, 0xffe6ee9c };
-        static const juce::uint32 defr[6] = { 0xffff3b3b, 0xffff9a2e, 0xffffd93b, 0xff4fd85a, 0xff3f8cff, 0xff9b5cf6 };
+                static const juce::uint32 defr[6] = { 0xffff3b3b, 0xffff9a2e, 0xffffd93b, 0xff4fd85a, 0xff3f8cff, 0xff9b5cf6 };
         static const double defLo[6] = { 20, 100, 400, 1500, 5000, 12000 }, defHi[6] = { 100, 400, 1500, 5000, 12000, 21000 };
         auto pickColour = [this] (juce::TextButton& btn, std::function<void (juce::Colour)> save)
         {
@@ -98,7 +104,7 @@ public:
         {
             const auto sc = TitQProcessor::settingStr ("col" + juce::String (i + 1), "");
             colBtn[i].setButtonText (juce::String (i + 1));
-            colBtn[i].setColour (juce::TextButton::buttonColourId, sc.isNotEmpty() ? juce::Colour::fromString (sc) : juce::Colour (defc[i]));
+            colBtn[i].setColour (juce::TextButton::buttonColourId, sc.isNotEmpty() ? juce::Colour::fromString (sc) : defSlotColour (i));
             colBtn[i].setColour (juce::TextButton::textColourOffId, juce::Colours::black);
             colBtn[i].onClick = [this, i, pickColour] { pickColour (colBtn[i], [i] (juce::Colour c) { TitQProcessor::setSettingStr ("col" + juce::String (i + 1), c.toString()); }); };
             addAndMakeVisible (colBtn[i]);
@@ -268,7 +274,7 @@ public:
         row (lblSpCol, spColBtn);
         lblColors.setBounds (lx, y, 616, 22); y += 24;
         for (int i = 0; i < titq::kNumBands; ++i) colBtn[i].setBounds (lx + (i % 8) * 76, y + (i / 8) * 30, 70, 26);
-        y += 66;
+        y += 126;
         lblRanges.setBounds (lx, y, 616, 22); y += 24;
         for (int i = 0; i < 6; ++i) { rngFrom[i].setBounds (lx, y, 80, 24); rngTo[i].setBounds (lx + 90, y, 80, 24); rngBtn[i].setBounds (lx + 180, y, 70, 24); y += 28; }
         y += 10;
@@ -542,7 +548,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     closeBtn.onClick = [this] { panelOpen = false; updateEnabledStates(); repaint(); };
     closeBtn.setTooltip (tr ("Cerrar el panel de la banda", "Close the band panel"));
     bandBtn.onClick = [this] { showBandMenu(); };
-    bandBtn.setTooltip (tr ("Elegir banda (1 a 15)", "Choose band (1 to 15)"));
+    bandBtn.setTooltip (tr ("Elegir banda (1 a 32)", "Choose band (1 to 32)"));
     addAndMakeVisible (prevBtn); addAndMakeVisible (nextBtn); addAndMakeVisible (closeBtn); addAndMakeVisible (bandBtn);
 
     scWarn.setText (tr ("No hay entrada de sidechain externo conectada", "No external sidechain input connected"), juce::dontSendNotification);
@@ -582,7 +588,7 @@ juce::File TitQEditor::eqPresetDir()
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("TIT Q").getChildFile ("EQ Presets");
 }
 
-// Un preset es un archivo de texto (.titq) con TODO: las 15 bandas, el nivel de salida y los ajustes de Settings.
+// Un preset es un archivo de texto (.titq) con TODO: las 32 bandas, el nivel de salida y los ajustes de Settings.
 // No guarda rutas del PC: se puede copiar a otro ordenador y cargar igual.
 std::unique_ptr<juce::XmlElement> TitQEditor::makePresetXml() const
 {
@@ -600,7 +606,7 @@ bool TitQEditor::applyPresetXml (juce::XmlElement xml)
         proc.clickConfig = ClickConfig::fromVar (juce::JSON::parse (e->getAllSubText()));
         xml.removeChildElement (e, true);
     }
-    // un preset de 10 bandas (version anterior) no trae las bandas 11-15: se dejan sin crear
+    // un preset de 10 bandas (version anterior) no trae las bandas nuevas: se dejan sin crear
     std::vector<int> missing;
     for (int b = 0; b < kNumBands; ++b)
     {
@@ -762,7 +768,7 @@ void TitQEditor::showBandMenu()
     juce::PopupMenu m;
     for (int b = 0; b < kNumBands; ++b) m.addItem (b + 1, tr ("Banda: ", "Band: ") + juce::String (b + 1), isBandUsed (b), b == selected);
     juce::Component::SafePointer<TitQEditor> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bandBtn).withMinimumNumColumns (3).withMaximumNumColumns (3),
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bandBtn).withMinimumNumColumns (4).withMaximumNumColumns (4),
                      [safe] (int r) { if (safe != nullptr && r > 0) safe->selectBand (r - 1); });
 }
 
@@ -842,7 +848,7 @@ void TitQEditor::layoutPanel()
     k1[kGain]  = ! noGain && ! boob;
     k1[kQ]     = type == Bell || type == LowShelf || type == HighShelf || type == TiltShelf || type == SLTIT || type == TIT250
                  || type == Notch || type == BandPass || type == AllPass || boobHigh;
-    k1[kSlope] = type == LowShelf || type == HighShelf || type == LowCut || type == HighCut || boobHigh;
+    k1[kSlope] = type == Bell || type == LowShelf || type == HighShelf || type == LowCut || type == HighCut || boobHigh;
     k1[kBoost] = k1[kAtten] = boob;
     knobs[kQ].l.setText (boobHigh ? tr ("Ancho", "Bandwidth") : "Q", juce::dontSendNotification);
     knobs[kSlope].l.setText (boobHigh ? "Attit Sel" : "Slope", juce::dontSendNotification);
@@ -932,12 +938,10 @@ int TitQEditor::firstFreeBand() const
 }
 void TitQEditor::reloadColours()
 {
-    static const juce::uint32 def[15] = { 0xffff3b9a, 0xff3f8cff, 0xff4fd85a, 0xff9b5cf6, 0xffff9a2e, 0xff22d3ee, 0xffffd93b, 0xffff5252, 0xff7dd87f,
-                                          0xffb388ff, 0xfff48fb1, 0xff4dd0e1, 0xffffb74d, 0xff90caf9, 0xffe6ee9c };
     for (int i = 0; i < titq::kNumBands; ++i)
     {
         const auto c = TitQProcessor::settingStr ("col" + juce::String (i + 1), "");
-        slotCol[i] = c.isNotEmpty() ? juce::Colour::fromString (c) : juce::Colour (def[i]);
+        slotCol[i] = c.isNotEmpty() ? juce::Colour::fromString (c) : defSlotColour (i);
     }
     for (int i = 0; i < 6; ++i)
     {
@@ -998,14 +1002,14 @@ void TitQEditor::resetBandParams (int b)
 int TitQEditor::createBand (float freq, float gainDb, const juce::String& typeName, float slope)
 {
     const int b = firstFreeBand();                 // asignación secuencial: la primera banda libre
-    if (b < 0) return -1;                          // las 15 bandas están en uso
+    if (b < 0) return -1;                          // las 32 bandas están en uso
 
     resetBandParams (b);
     const int ti = juce::jmax (0, typeNames().indexOf (typeName));
     setParamGesture (pid (b, "type"), (float) ti);
     setParamGesture (pid (b, "freq"), freq);
     setParamGesture (pid (b, "gain"), gainDb);
-    setParamGesture (pid (b, "slope"), slope);
+    setParamGesture (pid (b, "slope"), ti == Bell ? 12.f : slope);   // la Bell arranca con su forma clásica (12 dB/oct)
     setParamGesture (pid (b, "q"), (float) proc.clickConfig.newBandQ);
     setParamGesture (pid (b, "on"), 1.f);
     setParamGesture (pid (b, "used"), 1.f);        // al final: el audio nunca ve una banda a medio configurar
@@ -1099,6 +1103,8 @@ void TitQEditor::timerCallback()
             setParamGesture (pid (selected, "freq"), (float) kTitSkyStartHz);
         else if (lastTypeSeen >= 0 && tNow != lastTypeSeen && tNow == BOOBTEC)
             setParamGesture (pid (selected, "freq"), (float) kBoobtecStartHz);
+        else if (lastTypeSeen >= 0 && tNow != lastTypeSeen && tNow == Bell)
+            setParamGesture (pid (selected, "slope"), 12.f);   // al pasar a Bell, vuelve la forma clásica
         else if (lastTypeSeen >= 0 && tNow != lastTypeSeen && tNow == BOOBTECHigh)
         {
             setParamGesture (pid (selected, "freq"), 10000.f);
@@ -1286,7 +1292,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
             else        { lastZoneClickMs = now; lastZoneClickPos = e.position; }
         }
         else
-            nb = createNewBandAt (e.position);   // UN SOLO CLIC en una zona vacía: crea una banda en la primera posición libre (1..15)
+            nb = createNewBandAt (e.position);   // UN SOLO CLIC en una zona vacía: crea una banda en la primera posición libre (1..32)
         if (nb >= 0)
         {
             lastCreateMs = juce::Time::getMillisecondCounter();

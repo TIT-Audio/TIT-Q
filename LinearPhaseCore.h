@@ -11,7 +11,7 @@
 
 namespace titq
 {
-constexpr int kLpBands = 10;           // = kNumBands
+constexpr int kLpBands = 32;           // = kNumBands (se comprueba en PluginProcessor.cpp)
 constexpr int kLpMaxPartitions = 64;   // = longitud máxima / bloque (16384 / 256)
 
 // ---- calidades: longitud del FIR (la latencia es la mitad más un bloque) ----

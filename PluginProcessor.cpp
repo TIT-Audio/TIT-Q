@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+static_assert (titq::kLpBands == titq::kNumBands, "kLpBands debe ser igual a kNumBands");
 #include "PluginEditor.h"
 
 using namespace titq;

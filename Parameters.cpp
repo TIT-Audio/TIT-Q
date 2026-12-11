@@ -57,7 +57,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "dbrange", 1 }, "Display Range", names, 3));
     }
 
-    // ---- 15 bandas: inicio limpio, ninguna banda creada ("used" = false) ----
+    // ---- 32 bandas: inicio limpio, ninguna banda creada ("used" = false) ----
     for (int b = 0; b < kNumBands; ++b)
     {
         const juce::String n = "Band " + juce::String (b + 1) + " ";

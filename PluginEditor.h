@@ -75,7 +75,7 @@ private:
     bool isBandOn (int band) const;        // creada y encendida
     bool isDynActive (int band) const;
     bool isFreeScOn (int band) const;
-    int  firstFreeBand() const;            // primera banda libre (creación secuencial 1..15)
+    int  firstFreeBand() const;            // primera banda libre (creación secuencial 1..32)
     float dbRange() const;
     // colores de las sombras dinámicas por banda (ajustables en Settings, como en TIT MB)
     juce::Colour slotCol[titq::kNumBands];
@@ -138,7 +138,7 @@ private:
     juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" }, spFreeBtn { "SP Free SC" }, spTiltBtn { "Tilt" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" }, closeBtn { "x" };   // panel de banda: forma (menu de curvas), banda anterior/siguiente, cerrar panel
-    juce::TextButton bandBtn;              // "Banda: N": desplegable en 3 columnas (1-5, 6-10, 11-15)
+    juce::TextButton bandBtn;              // "Banda: N": desplegable en 3 columnas (4 columnas de 8)
     void showBandMenu();
     bool panelOpen = true;                 // el panel de la banda seleccionada se ve (se cierra con la x y se vuelve a abrir al elegir una banda)
     juce::Rectangle<int> panelRect;        // zona que ocupa el panel (vacia si no se ve)

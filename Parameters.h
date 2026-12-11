@@ -4,7 +4,7 @@
 
 namespace titq
 {
-constexpr int kNumBands = 15;   // hasta 15 bandas (los proyectos y presets de 10 siguen igual: las bandas 11-15 empiezan sin crear)
+constexpr int kNumBands = 32;   // hasta 32 bandas (los proyectos y presets antiguos siguen igual: las bandas nuevas empiezan sin crear)
 
 inline const juce::StringArray& typeNames()
 {
