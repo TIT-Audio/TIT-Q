@@ -1,0 +1,206 @@
+#pragma once
+// Dinámica espectral ("SP") de TIT Q: reduce SOLO las frecuencias de la zona de la banda que sobresalen por encima de su entorno.
+// STFT de 2048 puntos (Hann, solape del 75 %), una sola pasada para todas las bandas con SP. Latencia fija = kN muestras.
+// Sin dependencias de JUCE (se puede probar fuera del plugin).
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <complex>
+#include <vector>
+
+namespace titq
+{
+struct SpBand
+{
+    bool   active = false;
+    int    shape = 0;            // 0 = campana, 1 = por debajo de freq (low shelf / low cut), 2 = por encima de freq (high shelf / high cut)
+    double freq = 1000.0, q = 1.0;
+    double lo = 20.0, hi = 21000.0;                 // rango en Hz dentro del que puede actuar
+    double thrDb = 6.0, depthDb = 6.0, ratio = 4.0, kneeDb = 6.0, attMs = 20.0, relMs = 200.0, density = 0.5;
+};
+
+class SpectralEngine
+{
+public:
+    static constexpr int kN = 2048, kHop = 512, kBins = kN / 2 + 1, kMaxBands = 15;
+    static constexpr int latency() { return kN; }
+
+    void prepare (double sampleRate)
+    {
+        fs = sampleRate;
+        for (int i = 0; i < kN; ++i) win[(size_t) i] = 0.5f - 0.5f * (float) std::cos (2.0 * 3.14159265358979323846 * i / kN);
+        buildFft();
+        reset();
+    }
+    void reset()
+    {
+        for (int c = 0; c < 2; ++c)
+        {
+            inRing[(size_t) c].assign (kN, 0.f);
+            acc[(size_t) c].assign (kN, 0.f);
+            out[(size_t) c].assign (kN + kHop * 2, 0.f);   // cola de salida
+        }
+        wp = 0; sinceFrame = 0; outRead = 0; outFill = kHop;   // la cola arranca con kHop ceros: con los fotogramas que empiezan en kHop la latencia total es kN
+        for (auto& s : smooth) s.assign (kBins, 0.f);
+    }
+
+    // procesa en el sitio; numCh = 1 o 2; los detectores usan la suma de ambos canales (la reducción es igual en los dos: no mueve la imagen)
+    void process (float* const* ch, int numCh, int n, const std::array<SpBand, kMaxBands>& bands)
+    {
+        cfg = &bands;
+        for (int i = 0; i < n; ++i)
+        {
+            for (int c = 0; c < numCh; ++c) inRing[(size_t) c][(size_t) wp] = ch[c][i];
+            wp = (wp + 1) % kN;
+            if (++sinceFrame >= kHop) { sinceFrame = 0; frame (numCh); }
+            for (int c = 0; c < numCh; ++c)
+            {
+                const float y = out[(size_t) c][(size_t) outRead];
+                ch[c][i] = y;
+            }
+            outRead = (outRead + 1) % (int) out[0].size();
+            --outFill;
+        }
+    }
+
+private:
+    using Cx = std::complex<float>;
+    double fs = 48000.0;
+    std::array<float, kN> win {};
+    std::array<std::vector<float>, 2> inRing, acc, out;
+    int wp = 0, sinceFrame = 0, outRead = 0, outFill = 0;
+    std::array<std::vector<float>, kMaxBands> smooth;   // reducción (dB, <= 0) suavizada en el tiempo, por banda y por bin
+    const std::array<SpBand, kMaxBands>* cfg = nullptr;
+
+    // ---- FFT compleja radix-2 (kN puntos) ----
+    std::array<Cx, kN / 2> tw {};
+    std::array<int, kN> rev {};
+    void buildFft()
+    {
+        for (int i = 0; i < kN / 2; ++i) tw[(size_t) i] = std::polar (1.f, (float) (-2.0 * 3.14159265358979323846 * i / kN));
+        int bits = 0; while ((1 << bits) < kN) ++bits;
+        for (int i = 0; i < kN; ++i) { int r = 0; for (int b = 0; b < bits; ++b) if (i & (1 << b)) r |= 1 << (bits - 1 - b); rev[(size_t) i] = r; }
+    }
+    void fft (std::array<Cx, kN>& a, bool inverse) const
+    {
+        for (int i = 0; i < kN; ++i) if (rev[(size_t) i] > i) std::swap (a[(size_t) i], a[(size_t) rev[(size_t) i]]);
+        for (int len = 2; len <= kN; len <<= 1)
+        {
+            const int half = len / 2, step = kN / len;
+            for (int i = 0; i < kN; i += len)
+                for (int j = 0; j < half; ++j)
+                {
+                    Cx w = tw[(size_t) (j * step)]; if (inverse) w = std::conj (w);
+                    const Cx u = a[(size_t) (i + j)], v = a[(size_t) (i + j + half)] * w;
+                    a[(size_t) (i + j)] = u + v; a[(size_t) (i + j + half)] = u - v;
+                }
+        }
+        if (inverse) for (auto& v : a) v /= (float) kN;
+    }
+
+    // peso (0..1) de la zona de una banda en una frecuencia
+    static double zoneWeight (const SpBand& b, double f)
+    {
+        if (f < b.lo || f > b.hi) return 0.0;
+        const double oct = std::log2 (std::max (f, 1.0) / std::max (b.freq, 1.0));
+        const double bw = std::max (0.15, 2.0 * std::asinh (1.0 / (2.0 * std::max (0.1, b.q))) / std::log (2.0));   // ancho en octavas
+        double x;
+        if (b.shape == 1)      x = oct <= 0.0 ? 0.0 : oct / (bw * 0.5 + 0.5);
+        else if (b.shape == 2) x = oct >= 0.0 ? 0.0 : -oct / (bw * 0.5 + 0.5);
+        else                   x = std::abs (oct) / (bw * 0.5);
+        const double w = 1.0 / (1.0 + std::pow (x, 4.0));
+        // bordes del rango con 1/3 de octava de transición
+        double edge = 1.0;
+        const double eo = 1.0 / 3.0;
+        const double dl = std::log2 (f / std::max (b.lo, 1.0)), dh = std::log2 (std::max (b.hi, 1.0) / f);
+        if (dl < eo) edge = std::min (edge, dl / eo);
+        if (dh < eo && b.hi < 20000.0) edge = std::min (edge, dh / eo);
+        return w * std::clamp (edge, 0.0, 1.0);
+    }
+
+    void frame (int numCh)
+    {
+        std::array<std::array<Cx, kN>, 2> X;
+        for (int c = 0; c < numCh; ++c)
+            for (int i = 0; i < kN; ++i)
+                X[(size_t) c][(size_t) i] = Cx (inRing[(size_t) c][(size_t) ((wp + i) % kN)] * win[(size_t) i], 0.f);
+        for (int c = 0; c < numCh; ++c) fft (X[(size_t) c], false);
+
+        bool any = false;
+        for (auto& b : *cfg) any = any || b.active;
+
+        std::array<float, kBins> gdb {};   // reducción total en dB por bin (<= 0)
+        if (any)
+        {
+            // nivel por bin (dB, potencia media de los canales) y su entorno espectral (promedio en dB con ancho proporcional a la frecuencia)
+            std::array<float, kBins> L {}, pre {};
+            for (int k = 0; k < kBins; ++k)
+            {
+                float p = std::norm (X[0][(size_t) k]);
+                if (numCh > 1) p = 0.5f * (p + std::norm (X[1][(size_t) k]));
+                L[(size_t) k] = 10.f * std::log10 (p + 1e-12f);
+            }
+            std::array<double, kBins + 1> cum {};
+            for (int k = 0; k < kBins; ++k) cum[(size_t) k + 1] = cum[(size_t) k] + L[(size_t) k];
+            auto avg = [&] (int k, int w) { const int a = std::max (0, k - w), b = std::min (kBins - 1, k + w); return (float) ((cum[(size_t) b + 1] - cum[(size_t) a]) / (b - a + 1)); };
+            std::array<float, kBins> env {};
+            for (int k = 0; k < kBins; ++k) env[(size_t) k] = avg (k, std::max (3, (int) std::lround (k * 0.14)));
+
+            const double hopSec = (double) kHop / fs;
+            for (int bi = 0; bi < kMaxBands; ++bi)
+            {
+                const auto& b = (*cfg)[(size_t) bi];
+                auto& sm = smooth[(size_t) bi];
+                if (! b.active) { std::fill (sm.begin(), sm.end(), 0.f); continue; }
+                const int m = (int) std::lround ((1.0 - std::clamp (b.density, 0.0, 1.0)) * 6.0);   // densidad: menos densidad = nivel más suavizado entre bins
+                const double ca = std::exp (-hopSec / std::max (0.001, b.attMs * 0.001)), cr = std::exp (-hopSec / std::max (0.001, b.relMs * 0.001));
+                const double slope = 1.0 - 1.0 / std::max (1.0, b.ratio), knee = std::max (0.0, b.kneeDb);
+                for (int k = 1; k < kBins; ++k)
+                {
+                    const double f = (double) k * fs / kN;
+                    const double w = zoneWeight (b, f);
+                    double target = 0.0;
+                    if (w > 1e-3)
+                    {
+                        const double over = (m > 0 ? avg (k, m) : L[(size_t) k]) - env[(size_t) k] - b.thrDb;
+                        double e;
+                        if (knee > 0.0 && over > -knee * 0.5 && over < knee * 0.5) e = (over + knee * 0.5) * (over + knee * 0.5) / (2.0 * knee);
+                        else e = std::max (0.0, over);
+                        target = -std::min (b.depthDb, e * slope) * w;
+                    }
+                    const double cur = sm[(size_t) k];
+                    const double c = target < cur ? ca : cr;      // más reducción = ataque; menos = release
+                    sm[(size_t) k] = (float) (c * cur + (1.0 - c) * target);
+                    gdb[(size_t) k] += sm[(size_t) k];
+                }
+            }
+            (void) pre;
+        }
+        else
+            for (int bi = 0; bi < kMaxBands; ++bi) std::fill (smooth[(size_t) bi].begin(), smooth[(size_t) bi].end(), 0.f);
+
+        for (int c = 0; c < numCh; ++c)
+        {
+            auto& x = X[(size_t) c];
+            for (int k = 0; k < kBins; ++k)
+            {
+                const float g = std::pow (10.f, std::max (-60.f, gdb[(size_t) k]) / 20.f);
+                x[(size_t) k] *= g;
+                if (k > 0 && k < kN / 2) x[(size_t) (kN - k)] = std::conj (x[(size_t) k]);
+            }
+            fft (x, true);
+            auto& a = acc[(size_t) c];
+            for (int i = 0; i < kN; ++i) a[(size_t) i] += x[(size_t) i].real() * win[(size_t) i] * (1.f / 1.5f);   // Hann^2 a 75 % de solape suma 1.5
+            // los primeros kHop muestras ya están completas: pasan a la cola de salida
+            auto& o = out[(size_t) c];
+            const int osz = (int) o.size();
+            int wpos = (outRead + outFill) % osz;
+            for (int i = 0; i < kHop; ++i) { o[(size_t) wpos] = a[(size_t) i]; wpos = (wpos + 1) % osz; }
+            std::move (a.begin() + kHop, a.end(), a.begin());
+            std::fill (a.end() - kHop, a.end(), 0.f);
+        }
+        outFill += kHop;
+        if (numCh == 1) { /* el segundo canal no se usa */ }
+    }
+};
+} // namespace titq

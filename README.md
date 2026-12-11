@@ -44,6 +44,13 @@ All trademarks belong to their owners; TIT Q is not affiliated with or endorsed 
 ## Resumen en español
 TIT Q es un ecualizador gratuito de 10 bandas (VST3 y AU) con dinámica por banda, sidechain, bandas de carácter medidas (SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC) y fase **mínima, lineal o mixta**. Se empieza sin bandas: un clic en la gráfica crea una. Licencia AGPLv3.
 
+## Display and dynamics
+
+- **dB scale**: ±3 to ±30 dB (selector top right). The startup scale (12 by default), the startup meter (FFT or RTA) and whether the scale stays fixed or grows by itself when a band is dragged to the edge are chosen in Settings.
+- **Dynamic shadow**: when a band is dynamic, a very transparent coloured shadow shows the range between its resting curve and its curve at full dynamics. Each band has its own colour (or colour by frequency range), editable in Settings.
+- **SP (spectral dynamics)**: a per-band button next to Dynamic. It only reduces the frequencies of the band that stick out above their surroundings (threshold, depth, ratio, knee, attack, release, density and a From/To range). One shared 2048-point STFT; it adds 2048 samples of latency only while some band uses SP.
+- **BOOBTEC**: dragging the node up/down on the graph moves its Boob control.
+
 ## SL TIT (Bell / High-pass / Low-pass / Low Shelf / High Shelf)
 
 SL TIT is a submenu. All the curves were measured on the reference console channel strip with pink noise:

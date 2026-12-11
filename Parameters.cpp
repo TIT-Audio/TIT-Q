@@ -84,6 +84,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (makeFloat (pid (b, "release"), n + "Release",    5.f,  3000.f, 150.f, 150.f, "ms", 2, 0.f));
         layout.add (makeFloat (pid (b, "knee"),    n + "Knee",       0.f,  30.f,   6.f,  0.f,   "dB", 3, 0.1f));
 
+        // SP: dinamica espectral (capa independiente de la dinamica normal; solo actua en las frecuencias que sobresalen)
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "sp"), 1 }, n + "SP Spectral", false));
+        layout.add (makeFloat (pid (b, "spthr"),   n + "SP Threshold", 0.f,  30.f,   6.f,  0.f,  "dB", 3, 0.1f));
+        layout.add (makeFloat (pid (b, "spdepth"), n + "SP Depth",     0.f,  24.f,   6.f,  0.f,  "dB", 3, 0.1f));
+        layout.add (makeFloat (pid (b, "spratio"), n + "SP Ratio",     1.f,  20.f,   4.f,  4.f,  ":1", 3, 0.1f));
+        layout.add (makeFloat (pid (b, "spknee"),  n + "SP Knee",      0.f,  30.f,   6.f,  0.f,  "dB", 3, 0.1f));
+        layout.add (makeFloat (pid (b, "spatt"),   n + "SP Attack",    1.f,  500.f,  20.f, 50.f, "ms", 2, 0.f));
+        layout.add (makeFloat (pid (b, "sprel"),   n + "SP Release",   10.f, 3000.f, 200.f, 300.f, "ms", 2, 0.f));
+        layout.add (makeFloat (pid (b, "spdens"),  n + "SP Density",   0.f,  100.f,  50.f, 0.f,  "%", 3, 1.f));
+        layout.add (makeFloat (pid (b, "splo"),    n + "SP From",      20.f, 21000.f, 20.f, 1000.f, "Hz", 2, 0.f));
+        layout.add (makeFloat (pid (b, "sphi"),    n + "SP To",        20.f, 21000.f, 21000.f, 1000.f, "Hz", 2, 0.f));
+
         // a que parte de la senal estereo actua la banda
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { pid (b, "chmode"), 1 }, n + "Stereo Mode",
                     juce::StringArray { "Stereo", "Mid", "Side", "Left", "Right" }, 0));

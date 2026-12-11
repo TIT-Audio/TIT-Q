@@ -77,6 +77,14 @@ private:
     bool isFreeScOn (int band) const;
     int  firstFreeBand() const;            // primera banda libre (creación secuencial 1..15)
     float dbRange() const;
+    // colores de las sombras dinámicas por banda (ajustables en Settings, como en TIT MB)
+    juce::Colour slotCol[titq::kNumBands];
+    struct ColRange { double lo = 0, hi = 0; juce::Colour c; bool valid = false; } colRanges[6];
+    int colMode = 0;                              // 0 = por banda, 1 = por rango de frecuencia
+    void reloadColours();
+    juce::Colour bandColour (int b) const;
+    double gScale = 12.0;                        // escala de dB visible (±3..±30), como TIT MB
+    void growScaleTo (double db);                // modo "crece sola": sube la escala al siguiente paso si hace falta
 
     // crear / borrar bandas
     void setParamGesture (const juce::String& id, float realValue);
@@ -126,7 +134,7 @@ private:
     int selected = 0;
     std::array<juce::TextButton, titq::kNumBands> bandButtons;
     juce::ComboBox typeBox, scSrcBox, dirBox, chBox;
-    juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, freeBtn { "Free SC detect" };
+    juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" }, closeBtn { "x" };   // panel de banda: forma (menu de curvas), banda anterior/siguiente, cerrar panel
     juce::TextButton bandBtn;              // "Banda: N": desplegable en 3 columnas (1-5, 6-10, 11-15)
@@ -137,17 +145,20 @@ private:
     void layoutPanel();
     juce::Label scWarn;
     std::unique_ptr<ComboAtt> typeAtt, scSrcAtt, dirAtt, chAtt;
-    std::unique_ptr<ButtonAtt> onAtt, soloAtt, dynAtt, freeAtt;
+    std::unique_ptr<ButtonAtt> onAtt, soloAtt, dynAtt, freeAtt, spAtt;
 
     // freq gain q slope boost atten | range thr ratio attack release knee scfreq scq
-    enum { kFreq, kGain, kQ, kSlope, kBoost, kAtten, kRange, kThr, kRatio, kAttack, kRelease, kKnee, kScFreq, kScQ, kNumKnobs };
+    enum { kFreq, kGain, kQ, kSlope, kBoost, kAtten, kRange, kThr, kRatio, kAttack, kRelease, kKnee, kScFreq, kScQ,
+           kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens, kSpLo, kSpHi, kNumKnobs };
     std::array<Knob, kNumKnobs> knobs;
 
     // curva
     std::array<titq::EqBand, titq::kNumBands> viewBands;   // curva en vivo (con la dinámica actuando)
+    std::array<titq::EqBand, titq::kNumBands> fullBands;   // curva con la dinámica a fondo (rango completo): su hueco con la estática es la sombra de color
     std::array<titq::EqBand, titq::kNumBands> ghostBands;  // curva estática (dinámica en reposo)
     int lastTypeSeen = -1;
     int dragBand = -1;
+    float dragStartY = 0.f, dragBoost0 = 0.f;   // BOOBTEC: arrastrar el nodo arriba/abajo mueve el control Boost (BOOB)
     bool dragSc = false;
 
     // analizador

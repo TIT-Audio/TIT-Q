@@ -20,6 +20,8 @@ TitQProcessor::TitQProcessor()
         p.thr = get ("thr");     p.ratio = get ("ratio");
         p.attack = get ("attack"); p.release = get ("release"); p.knee = get ("knee");
         p.scsrc = get ("scsrc"); p.scfree = get ("scfree"); p.scfreq = get ("scfreq"); p.scq = get ("scq"); p.chmode = get ("chmode");
+        p.sp = get ("sp"); p.spthr = get ("spthr"); p.spdepth = get ("spdepth"); p.spratio = get ("spratio"); p.spknee = get ("spknee");
+        p.spatt = get ("spatt"); p.sprel = get ("sprel"); p.spdens = get ("spdens"); p.splo = get ("splo"); p.sphi = get ("sphi");
     }
     for (auto& a : dynAmount) a.store (0.f);
     osParam  = apvts.getRawParameterValue ("os");
@@ -63,6 +65,7 @@ void TitQProcessor::prepareToPlay (double sampleRate, int)
     }
 
     dryChunk.setSize (2, kChunk);
+    spEngine.prepare (sampleRate); spActive = false; spActiveFlag.store (false);
     soloFilter.reset();
     soloF = soloQ = -1.0;
     lastOutGain = juce::Decibels::decibelsToGain (outParam->load());
@@ -89,7 +92,7 @@ void TitQProcessor::enterLinear (int quality)
 {
     lpEngine.setQuality (quality);
     const int lat = lpEngine.latencySamples();
-    setLatencySamples (lat);
+    setBaseLatency (lat);
     tailSeconds.store ((double) lat / std::max (1.0, currentSampleRate.load()));
 }
 
@@ -101,7 +104,7 @@ void TitQProcessor::setOversampling (int idx, bool updateLatency)
 
     if (idx > 0) oversamplers[(size_t) idx - 1]->reset();
     if (updateLatency)      // en fase lineal la latencia es la del filtro lineal: no se toca aquí (si no, cada prepareToPlay la cambiaría dos veces y el DAW se reinicia en bucle)
-        setLatencySamples (idx > 0 ? juce::roundToInt (oversamplers[(size_t) idx - 1]->getLatencyInSamples()) : 0);
+        setBaseLatency (idx > 0 ? juce::roundToInt (oversamplers[(size_t) idx - 1]->getLatencyInSamples()) : 0);
 
     for (auto& b : bands) { b.eq.reset(); b.lastDyn = -1.0; } // fuerza rediseño con la nueva frecuencia de muestreo
 }
@@ -302,6 +305,46 @@ void TitQProcessor::processBands (juce::dsp::AudioBlock<float>& block)
     }
 }
 
+void TitQProcessor::setBaseLatency (int samples)
+{
+    baseLatency.store (samples);
+    setLatencySamples (samples + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
+}
+void TitQProcessor::handleAsyncUpdate()
+{
+    setLatencySamples (baseLatency.load() + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
+}
+
+void TitQProcessor::runSpectral (juce::AudioBuffer<float>& main, int numCh, int total)
+{
+    bool any = false;
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        const auto& p = ptrs[(size_t) b];
+        auto& s = spBands[(size_t) b];
+        const int type = juce::jlimit (0, (int) NumBandTypes - 1, (int) std::lround (p.type->load()));
+        s.active = p.used->load() > 0.5f && p.on->load() > 0.5f && p.sp->load() > 0.5f && ! typeHasNoGain (type) && ! isBoobtec (type);
+        if (! s.active) continue;
+        any = true;
+        s.shape = (type == LowShelf || type == SLTITLowShelf || type == APTITLowShelf) ? 1
+                : (type == HighShelf || type == SLTITHighShelf || type == APTITHighShelf || type == TITSKY) ? 2 : 0;
+        s.freq = p.freq->load(); s.q = (type == APTIT) ? apTitQ (p.gain->load()) : p.q->load();
+        if (type == LowShelf || type == HighShelf || type == TiltShelf || type == TiltFlat || isSltitShelf (type) || isApShelf (type) || type == TITSKY) s.q = 0.5;
+        s.lo = p.splo->load(); s.hi = p.sphi->load();
+        s.thrDb = p.spthr->load(); s.depthDb = p.spdepth->load(); s.ratio = p.spratio->load(); s.kneeDb = p.spknee->load();
+        s.attMs = p.spatt->load(); s.relMs = p.sprel->load(); s.density = p.spdens->load() * 0.01;
+    }
+    if (any != spActive)
+    {
+        spActive = any; spEngine.reset();
+        spActiveFlag.store (any);
+        triggerAsyncUpdate();      // la latencia cambia solo mientras alguna banda usa SP
+    }
+    if (! spActive) return;
+    float* ch[2] = { main.getWritePointer (0), numCh > 1 ? main.getWritePointer (1) : main.getWritePointer (0) };
+    spEngine.process (ch, std::min (numCh, 2), total, spBands);
+}
+
 void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -422,6 +465,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
         main.applyGainRamp (0, total, lastOutGain, newOutGain);
         lastOutGain = newOutGain;
+        runSpectral (main, numCh, total);
         analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
         return;
     }
@@ -476,12 +520,33 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         pos += n;
     }
     lastOutGain = newOutGain;
+    runSpectral (main, numCh, total);
 
     // analizador: señal de salida (post)
     analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
 }
 
 juce::AudioProcessorEditor* TitQProcessor::createEditor() { return new TitQEditor (*this); }
+
+juce::File TitQProcessor::settingsFile()
+{ return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("TIT Audio").getChildFile ("TITQ.settings"); }
+
+juce::String TitQProcessor::settingStr (const juce::String& key, const juce::String& def)
+{
+    auto f = settingsFile(); if (! f.existsAsFile()) return def;
+    for (auto& l : juce::StringArray::fromLines (f.loadFileAsString()))
+        if (l.upToFirstOccurrenceOf ("=", false, false).trim().equalsIgnoreCase (key)) return l.fromFirstOccurrenceOf ("=", false, false).trim();
+    return def;
+}
+void TitQProcessor::setSettingStr (const juce::String& key, const juce::String& v)
+{
+    auto f = settingsFile(); f.getParentDirectory().createDirectory();
+    juce::StringArray out; bool done = false;
+    if (f.existsAsFile()) for (auto& l : juce::StringArray::fromLines (f.loadFileAsString()))
+    { if (l.upToFirstOccurrenceOf ("=", false, false).trim().equalsIgnoreCase (key)) { out.add (key + " = " + v); done = true; } else if (l.isNotEmpty()) out.add (l); }
+    if (! done) out.add (key + " = " + v);
+    f.replaceWithText (out.joinIntoString ("\n") + "\n");
+}
 
 void TitQProcessor::getStateInformation (juce::MemoryBlock& dest)
 {

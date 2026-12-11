@@ -5,12 +5,13 @@
 #include "TitSpectrum.h"
 #include "ClickConfig.h"
 #include "LinearPhaseEngine.h"
+#include "SpectralDyn.h"
 
-class TitQProcessor : public juce::AudioProcessor
+class TitQProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
     TitQProcessor();
-    ~TitQProcessor() override = default;
+    ~TitQProcessor() override { cancelPendingUpdate(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -36,6 +37,13 @@ public:
 
     titq::BandSettings readBandSettings (int band) const;
 
+    // ---- ajustes globales (fichero TITQ.settings, "clave = valor") ----
+    static juce::File settingsFile();
+    static juce::String settingStr (const juce::String& key, const juce::String& def);
+    static void setSettingStr (const juce::String& key, const juce::String& v);
+    static int  settingInt (const juce::String& key, int def) { return settingStr (key, juce::String (def)).getIntValue(); }
+    static void setSettingInt (const juce::String& key, int v) { setSettingStr (key, juce::String (v)); }
+
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<double> currentSampleRate { 44100.0 };
     // cuánto está actuando la dinámica en cada banda (0..1); la interfaz lo lee para mover la curva
@@ -56,7 +64,8 @@ private:
     {
         std::atomic<float> *used, *on, *type, *freq, *gain, *q, *slope, *boost, *atten, *solo,
                            *dyn, *dyndir, *range, *thr, *ratio, *attack, *release, *knee,
-                           *scsrc, *scfree, *scfreq, *scq, *chmode;
+                           *scsrc, *scfree, *scfreq, *scq, *chmode,
+                           *sp, *spthr, *spdepth, *spratio, *spknee, *spatt, *sprel, *spdens, *splo, *sphi;
     };
 
     struct BandRuntime
@@ -75,6 +84,16 @@ private:
         titq::BandSettings effNow;                          // ajustes con la dinámica aplicada (los usa la fase lineal)
         double scaleNow = 1.0;
     };
+
+    // dinamica espectral (SP): una sola pasada STFT para todas las bandas con SP; solo anade latencia mientras alguna banda la usa
+    void runSpectral (juce::AudioBuffer<float>& main, int numCh, int total);
+    void setBaseLatency (int samples);
+    void handleAsyncUpdate() override;
+    titq::SpectralEngine spEngine;
+    std::array<titq::SpBand, titq::SpectralEngine::kMaxBands> spBands;
+    bool spActive = false;
+    std::atomic<bool> spActiveFlag { false };
+    std::atomic<int> baseLatency { 0 };
 
     void setOversampling (int index, bool updateLatency = true);
     void updateBands (const float* intL, const float* intR, const float* extL, const float* extR, int n);
