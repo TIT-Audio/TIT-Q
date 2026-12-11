@@ -409,7 +409,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     settingsBtn.onClick = [this] { openSettings(); };
     addAndMakeVisible (settingsBtn);
 
-    // ---- presets del ecualizador (estado completo de las 10 bandas) ----
+    // ---- presets del ecualizador (estado completo de las 15 bandas) ----
     addAndMakeVisible (eqPresetBox); addAndMakeVisible (eqSaveBtn); addAndMakeVisible (eqDelBtn);
     eqPresetBox.setTextWhenNothingSelected ("EQ presets");
     eqPresetBox.onChange = [this] { if (eqPresetBox.getSelectedId() > 0) loadEqPreset (eqPresetBox.getText()); };
@@ -448,8 +448,9 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     prevBtn.onClick = [stepBand] { stepBand (-1); }; nextBtn.onClick = [stepBand] { stepBand (1); };
     closeBtn.onClick = [this] { panelOpen = false; updateEnabledStates(); repaint(); };
     closeBtn.setTooltip (tr ("Cerrar el panel de la banda", "Close the band panel"));
-    bandNumLbl.setJustificationType (juce::Justification::centred); bandNumLbl.setColour (juce::Label::textColourId, juce::Colours::white);
-    addAndMakeVisible (prevBtn); addAndMakeVisible (nextBtn); addAndMakeVisible (closeBtn); addAndMakeVisible (bandNumLbl);
+    bandBtn.onClick = [this] { showBandMenu(); };
+    bandBtn.setTooltip (tr ("Elegir banda (1 a 15)", "Choose band (1 to 15)"));
+    addAndMakeVisible (prevBtn); addAndMakeVisible (nextBtn); addAndMakeVisible (closeBtn); addAndMakeVisible (bandBtn);
 
     scWarn.setText (tr ("No hay entrada de sidechain externo conectada", "No external sidechain input connected"), juce::dontSendNotification);
     scWarn.setColour (juce::Label::textColourId, juce::Colour (0xffffb040));
@@ -488,7 +489,7 @@ juce::File TitQEditor::eqPresetDir()
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("TIT Q").getChildFile ("EQ Presets");
 }
 
-// Un preset es un archivo de texto (.titq) con TODO: las 10 bandas, el nivel de salida y los ajustes de Settings.
+// Un preset es un archivo de texto (.titq) con TODO: las 15 bandas, el nivel de salida y los ajustes de Settings.
 // No guarda rutas del PC: se puede copiar a otro ordenador y cargar igual.
 std::unique_ptr<juce::XmlElement> TitQEditor::makePresetXml() const
 {
@@ -506,7 +507,17 @@ bool TitQEditor::applyPresetXml (juce::XmlElement xml)
         proc.clickConfig = ClickConfig::fromVar (juce::JSON::parse (e->getAllSubText()));
         xml.removeChildElement (e, true);
     }
+    // un preset de 10 bandas (version anterior) no trae las bandas 11-15: se dejan sin crear
+    std::vector<int> missing;
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        bool found = false;
+        for (auto* c = xml.getFirstChildElement(); c != nullptr && ! found; c = c->getNextElement())
+            found = c->getStringAttribute ("id") == pid (b, "used");
+        if (! found) missing.push_back (b);
+    }
     proc.apvts.replaceState (juce::ValueTree::fromXml (xml));
+    for (int b : missing) setParamGesture (pid (b, "used"), 0.f);
     selectBand (0);
     return true;
 }
@@ -646,6 +657,15 @@ void TitQEditor::selectBand (int b)
     repaint();
 }
 
+void TitQEditor::showBandMenu()
+{
+    juce::PopupMenu m;
+    for (int b = 0; b < kNumBands; ++b) m.addItem (b + 1, tr ("Banda: ", "Band: ") + juce::String (b + 1), isBandUsed (b), b == selected);
+    juce::Component::SafePointer<TitQEditor> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bandBtn).withMinimumNumColumns (3).withMaximumNumColumns (3),
+                     [safe] (int r) { if (safe != nullptr && r > 0) safe->selectBand (r - 1); });
+}
+
 void TitQEditor::showTypeMenu()
 {
     const int cur = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
@@ -677,7 +697,7 @@ void TitQEditor::updateEnabledStates()
         q.repaint();
     }
     typeBtn.setButtonText (typeNames()[juce::jlimit (0, typeNames().size() - 1, type)]);
-    bandNumLbl.setText (juce::String (selected + 1), juce::dontSendNotification);
+    bandBtn.setButtonText (tr ("Banda: ", "Band: ") + juce::String (selected + 1));
     layoutPanel();
 
     const bool dynOn = proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
@@ -712,7 +732,7 @@ void TitQEditor::layoutPanel()
 
     for (int i = 0; i < kNumKnobs; ++i) { const bool v = k1[i] || k2[i]; vis (knobs[(size_t) i].s, v); vis (knobs[(size_t) i].l, v); }
     vis (typeBtn, true); vis (onBtn, true); vis (soloBtn, true); vis (chBox, true); vis (deleteBtn, true);
-    vis (prevBtn, true); vis (nextBtn, true); vis (closeBtn, true); vis (bandNumLbl, true);
+    vis (prevBtn, true); vis (nextBtn, true); vis (closeBtn, true); vis (bandBtn, true);
     vis (dynBtn, ! noGain);
     vis (scSrcBox, dynOn); vis (dirBox, dynOn); vis (freeBtn, dynOn);
     typeBox.setVisible (false);
@@ -724,18 +744,18 @@ void TitQEditor::layoutPanel()
     const auto d = displayArea().toNearestInt();
     panelRect = juce::Rectangle<int> (d.getCentreX() - W / 2, d.getBottom() - S (46) - H, W, H);
 
-    const int lx = panelRect.getX() + S (10), colW = S (124), rx = panelRect.getRight() - S (10) - S (110);
+    const int lx = panelRect.getX() + S (10), colW = S (124), rx = panelRect.getRight() - S (10) - S (132);
     const int y0 = panelRect.getY() + S (10), y1 = y0 + S (138);
     typeBtn.setBounds (lx, y0, colW, S (26));
     onBtn.setBounds   (lx, y0 + S (34), S (56), S (26));
     soloBtn.setBounds (lx + S (60), y0 + S (34), S (64), S (26));
-    prevBtn.setBounds (rx, y0, S (28), S (26)); bandNumLbl.setBounds (rx + S (30), y0, S (50), S (26)); nextBtn.setBounds (rx + S (82), y0, S (28), S (26));
+    prevBtn.setBounds (rx, y0, S (26), S (26)); bandBtn.setBounds (rx + S (28), y0, S (76), S (26)); nextBtn.setBounds (rx + S (106), y0, S (26), S (26));
     chBox.setBounds   (rx, y0 + S (34), S (64), S (26));
     closeBtn.setBounds (rx + S (70), y0 + S (34), S (40), S (26));
     dynBtn.setBounds  (rx, y0 + S (68), S (110), S (26));
     deleteBtn.setBounds (rx, y0 + S (100), S (110), S (26));
     scSrcBox.setBounds (lx, y1 + S (34), colW, S (26)); dirBox.setBounds (lx, y1, colW, S (26)); freeBtn.setBounds (lx, y1 + S (68), colW, S (26));
-    scWarn.setBounds (rx, y1, S (110), S (60));
+    scWarn.setBounds (rx, y1, S (132), S (60));
 
     auto place = [&] (const bool* flags, int y, int kw)
     {
@@ -810,7 +830,7 @@ void TitQEditor::resetBandParams (int b)
 int TitQEditor::createBand (float freq, float gainDb, const juce::String& typeName, float slope)
 {
     const int b = firstFreeBand();                 // asignación secuencial: la primera banda libre
-    if (b < 0) return -1;                          // las 10 bandas están en uso
+    if (b < 0) return -1;                          // las 15 bandas están en uso
 
     resetBandParams (b);
     const int ti = juce::jmax (0, typeNames().indexOf (typeName));
@@ -1050,7 +1070,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
             else        { lastZoneClickMs = now; lastZoneClickPos = e.position; }
         }
         else
-            nb = createNewBandAt (e.position);   // UN SOLO CLIC en una zona vacía: crea una banda en la primera posición libre (1..10)
+            nb = createNewBandAt (e.position);   // UN SOLO CLIC en una zona vacía: crea una banda en la primera posición libre (1..15)
         if (nb >= 0)
         {
             lastCreateMs = juce::Time::getMillisecondCounter();

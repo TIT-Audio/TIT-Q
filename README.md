@@ -5,7 +5,7 @@
 ![TIT Q with EQ curve and live spectrum](docs/tit-q.jpg)
 
 ## Features
-- 10 bands: bell, low/high shelf, low/high cut (continuous slopes from 6 dB/oct up), tilt shelf, notch, band pass, all pass, and character bands: **SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC**. The character bands follow curves measured on reference equalisers (frequency, Q and gain interaction).
+- Up to 15 bands (created one by one with a click; band picker "Band: N" with arrows and a 3-column list): bell, low/high shelf, low/high cut (continuous slopes from 6 dB/oct up), tilt shelf, notch, band pass, all pass, and character bands: **SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC**. The character bands follow curves measured on reference equalisers (frequency, Q and gain interaction).
 - Band panel: click on the graph to create a band; the panel at the bottom has the curve menu (Bell, Low Shelf, Low Cut, High Shelf, High Cut, Notch, Band Pass, Tilt Shelf, Flat Tilt, All Pass and the character curves). It only shows the knobs that the chosen curve uses; the dynamics knobs appear when Dynamic is on.
 - **Dynamic bands**: each band can compress or expand by level, with its own detector, attack and release, and an internal or external sidechain.
 - Stereo, Mid/Side or L/R processing, solo per band, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
@@ -26,7 +26,7 @@
 - **AP TIT**: bell with automatic Q that depends on the gain.
 
 ## Engine
-Coefficients are interpolated sample by sample (no zipper noise), bells and shelves near Nyquist are designed against the analogue prototype so oversampling is not needed, and the ten bands are chained in 64-bit.
+Coefficients are interpolated sample by sample (no zipper noise), bells and shelves near Nyquist are designed against the analogue prototype so oversampling is not needed, and the fifteen bands are chained in 64-bit.
 
 ## Install
 Download the latest build from *Actions* → artifact `TITQ-all`, copy `TIT Q.vst3` to your VST3 folder and rescan in your DAW.

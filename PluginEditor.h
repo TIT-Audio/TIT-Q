@@ -75,7 +75,7 @@ private:
     bool isBandOn (int band) const;        // creada y encendida
     bool isDynActive (int band) const;
     bool isFreeScOn (int band) const;
-    int  firstFreeBand() const;            // primera banda libre (creación secuencial 1..10)
+    int  firstFreeBand() const;            // primera banda libre (creación secuencial 1..15)
     float dbRange() const;
 
     // crear / borrar bandas
@@ -129,7 +129,8 @@ private:
     juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, freeBtn { "Free SC detect" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" }, closeBtn { "x" };   // panel de banda: forma (menu de curvas), banda anterior/siguiente, cerrar panel
-    juce::Label bandNumLbl;
+    juce::TextButton bandBtn;              // "Banda: N": desplegable en 3 columnas (1-5, 6-10, 11-15)
+    void showBandMenu();
     bool panelOpen = true;                 // el panel de la banda seleccionada se ve (se cierra con la x y se vuelve a abrir al elegir una banda)
     juce::Rectangle<int> panelRect;        // zona que ocupa el panel (vacia si no se ve)
     void showTypeMenu();

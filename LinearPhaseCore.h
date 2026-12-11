@@ -1,5 +1,5 @@
 #pragma once
-// Fase lineal para TIT Q: la curva de magnitud de las 10 bandas se convierte en un filtro FIR simétrico
+// Fase lineal para TIT Q: la curva de magnitud de las 15 bandas se convierte en un filtro FIR simétrico
 // (sin desfase) que se aplica con convolución por bloques. Este archivo es C++ puro (sin JUCE) para poder
 // probarlo con un compilador normal; el hilo de diseño y la integración con el plugin están en LinearPhaseEngine.h.
 #include "EqBand.h"
