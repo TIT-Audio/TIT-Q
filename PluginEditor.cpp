@@ -1296,7 +1296,7 @@ void TitQEditor::edgeGrow (bool atEdge)
     if (! atEdge || TitQProcessor::settingInt ("dbGrow", 1) != 1) { edgeSince = 0; return; }
     const auto now = juce::Time::getMillisecondCounter();
     if (edgeSince == 0) { edgeSince = now; return; }
-    if (now - edgeSince < 650) return;               // hay que mantenerse en el borde: un paso cada 0,65 s
+    if (now - edgeSince < 1100) return;              // hay que mantenerse en el borde: un paso cada 1,1 s
     edgeSince = now;
     growScaleTo (dbRange() + 0.5);
 }
