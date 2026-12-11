@@ -61,9 +61,9 @@ constexpr double kBoobHighBwKnots[6]  = { 0.0, 1.1, 2.2, 3.2, 4.6, 10.0 };
 constexpr double kBoobHighBwGain[6]   = { 19.6, 15.8, 13.9, 12.4, 11.1, 10.7 };
 constexpr double kBoobHighBwQ[6]      = { 0.68, 0.50, 0.42, 0.36, 0.31, 0.30 };
 // Atten = shelf agudo: frecuencia de esquina y atenuacion con Atten 10 (dB) para 5 / 10 / 20 kHz (Q equivalente 0.43)
-constexpr double kBoobHighAttCorner[3] = { 1927.0, 3615.0, 5980.0 };
-constexpr double kBoobHighAttDb10[3]   = { 20.12, 19.12, 16.78 };
-constexpr double kBoobHighAttQ = 0.43;
+constexpr double kBoobHighAttCorner[3] = { 1919.0, 3600.0, 6578.0 };
+constexpr double kBoobHighAttDb10[3]   = { 20.12, 19.12, 18.28 };
+constexpr double kBoobHighAttQ[3] = { 0.43, 0.43, 0.45 };
 // Mando de ancho de TIT Q (parametro q 0.3..3) -> ancho 0 (agudo, q 3) .. 10 (ancho, q 0.3)
 inline double boobHighBandwidth (double q) noexcept { return std::clamp (10.0 * std::log10 (3.0 / std::max (q, 1.0e-6)), 0.0, 10.0); }
 inline double boobHighInterp (const double* y, double bw) noexcept
@@ -372,7 +372,7 @@ public:
                     add (Biquad::peak (fs, std::clamp (fc, 20.0, nyq), boobHighInterp (kBoobHighBwQ, bw), gB));
                 }
                 if (af > 0.0)
-                    add (Biquad::highShelf (fs, std::clamp (kBoobHighAttCorner[a], 20.0, nyq), kBoobHighAttQ, -af * kBoobHighAttDb10[a]));
+                    add (Biquad::highShelf (fs, std::clamp (kBoobHighAttCorner[a], 20.0, nyq), kBoobHighAttQ[a], -af * kBoobHighAttDb10[a]));
                 // con Boost y Atten a la vez el original no suma sin mas: la zona del pico queda mas alta (medido: ~+25 % del pico con ambos a tope)
                 if (bf > 0.0 && af > 0.0)
                     add (Biquad::peak (fs, std::clamp (fc * 1.1, 20.0, nyq), 1.0, 0.25 * gB * af));
