@@ -1035,7 +1035,7 @@ void TitQEditor::layoutPanel()
     k2[kRange] = dynOn && ! boob;
     for (int i : { kThr, kRatio, kAttack, kRelease, kKnee }) k2[i] = dynOn;
     k2[kScFreq] = k2[kScQ] = freeOn;
-    for (int i : { kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens, kSpLo, kSpHi }) k3[i] = spOn;
+    for (int i : { kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens })   // la zona (From/To) se ajusta con la Q de la curva, no con mandos k3[i] = spOn;
     k3[kSpScFreq] = k3[kSpScQ] = spFreeOn;
 
     // rotulos (los mandos de la barra los muestran como pista encima y como tooltip)
