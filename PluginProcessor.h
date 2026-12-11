@@ -11,6 +11,7 @@
 class TitQProcessor : public juce::AudioProcessor, private juce::AsyncUpdater
 {
 public:
+    bool spRunning() const noexcept { return spActiveFlag.load(); }
     float spReductionDb (double f) const noexcept { return spActiveFlag.load() ? spEngine.publishedDb (f) : 0.f; }   // para dibujar el SP en vivo
     TitQProcessor();
     ~TitQProcessor() override { cancelPendingUpdate(); }

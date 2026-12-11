@@ -342,11 +342,11 @@ titq::SpBand TitQProcessor::readSpBand (int b) const
     const auto& p = ptrs[(size_t) b];
     SpBand s;
     const int type = juce::jlimit (0, (int) NumBandTypes - 1, (int) std::lround (p.type->load()));
-    s.active = p.used->load() > 0.5f && p.on->load() > 0.5f && p.sp->load() > 0.5f && ! typeHasNoGain (type) && ! isBoobtec (type);
-    s.shape = (type == LowShelf || type == SLTITLowShelf || type == APTITLowShelf) ? 1
-            : (type == HighShelf || type == SLTITHighShelf || type == APTITHighShelf || type == TITSKY) ? 2 : 0;
+    s.active = p.used->load() > 0.5f && p.on->load() > 0.5f && p.sp->load() > 0.5f && ! typeHasNoGain (type);
+    s.shape = (type == LowShelf || type == SLTITLowShelf || type == APTITLowShelf || type == BOOBTEC) ? 1
+            : (type == HighShelf || type == SLTITHighShelf || type == APTITHighShelf || type == TITSKY || type == BOOBTECHigh) ? 2 : 0;
     s.freq = p.freq->load(); s.q = (type == APTIT) ? apTitQ (p.gain->load()) : p.q->load();
-    if (type == LowShelf || type == HighShelf || type == TiltShelf || type == TiltFlat || isSltitShelf (type) || isApShelf (type) || type == TITSKY) s.q = 0.5;
+    if (type == LowShelf || type == HighShelf || type == TiltShelf || type == TiltFlat || isSltitShelf (type) || isApShelf (type) || type == TITSKY || isBoobtec (type)) s.q = 0.5;
     s.lo = p.splo->load(); s.hi = p.sphi->load();
     s.thrDb = p.spthr->load(); s.depthDb = p.spdepth->load(); s.ratio = p.spratio->load(); s.kneeDb = p.spknee->load();
     s.attMs = p.spatt->load(); s.relMs = p.sprel->load(); s.density = p.spdens->load() * 0.01;

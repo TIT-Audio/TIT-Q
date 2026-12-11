@@ -180,10 +180,7 @@ private:
     juce::Slider widthSlider, laSlider;
     juce::Label widthLbl, laLbl;
     std::unique_ptr<SliderAtt> widthAtt, laAtt;
-    juce::ToggleButton pianoBtn { "Piano" };
-    bool showPiano = false, dragFreqLocked = false, dragPiano = false;
-    juce::Rectangle<float> pianoRect() const;
-    double pianoSnap (double f) const;           // frecuencia de la nota más cercana
+    bool dragFreqLocked = false;
     double spectrumPeakNear (double f) const;    // frecuencia del pico del espectro cerca de f (1/3 de octava a cada lado)
     int hzMinSet = 20, hzMaxSet = 21000;       // rango de frecuencias de la gráfica (Ajustes)
     float fMinView() const;
@@ -205,6 +202,10 @@ private:
     bool curveHover (juce::Point<float> p, juce::Point<float>& snapped) const;     // el puntero esta cerca de la curva (se ve el circulito)
     bool hoverOn = false; juce::Point<float> hoverPt;
     juce::Image bgCache;
+    float cacheRangeDb = -1.f; double cacheViewMin = 0.0, cacheViewMax = 0.0; int cacheLang = -1;
+    juce::Path spLinePre, spFillPre, spLinePost, spFillPost;
+    bool curveDirty = true;
+    static bool isMouseButtonDownAnywhere() { return juce::Desktop::getInstance().getMainMouseSource().isDragging(); }
     int dragRangeBand = -1; float dragRangeY0 = 0.f, dragRange0 = 0.f;   // arrastre de la curva de rango dinamico
     std::unique_ptr<juce::TextEditor> rangeEdit;
 
