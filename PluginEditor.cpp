@@ -46,7 +46,7 @@ class SettingsPanel : public juce::Component
 public:
     explicit SettingsPanel (TitQProcessor& p) : proc (p)
     {
-        setSize (640, 640 + 112 + 400 + 180 + 160);
+        setSize (640, 640 + 112 + 400 + 180 + 200);
 
         auto label = [this] (juce::Label& l, const juce::String& t)
         {
@@ -88,6 +88,12 @@ public:
         shrinkBox.setSelectedId (TitQProcessor::settingInt ("dbShrink", 1) == 1 ? 1 : 2, juce::dontSendNotification);
         shrinkBox.onChange = [this] { TitQProcessor::setSettingInt ("dbShrink", shrinkBox.getSelectedId() == 1 ? 1 : 0); };
         addAndMakeVisible (shrinkBox);
+        label (lblAnimMs, tr ("Duración del deslizamiento entre escalas (p. ej. de ±12 a ±18)", "Duration of the slide between scales (e.g. from ±12 to ±18)"));
+        animMsSl.setSliderStyle (juce::Slider::LinearHorizontal); animMsSl.setRange (50.0, 2000.0, 10.0); animMsSl.setTextValueSuffix (" ms");
+        animMsSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 20);
+        animMsSl.setValue (TitQProcessor::settingInt ("dbAnimMs", 400), juce::dontSendNotification);
+        animMsSl.onValueChange = [this] { TitQProcessor::setSettingInt ("dbAnimMs", (int) animMsSl.getValue()); };
+        addAndMakeVisible (animMsSl);
         label (lblGrowMs, tr ("Velocidad de la escala al arrastrar: ms en el borde por paso (más = más lenta)", "Scale speed when dragging: ms at the edge per step (more = slower)"));
         growMsSl.setSliderStyle (juce::Slider::LinearHorizontal); growMsSl.setRange (100.0, 3000.0, 50.0); growMsSl.setTextValueSuffix (" ms");
         growMsSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 20);
@@ -311,6 +317,7 @@ public:
         row (lblGrow,    growBox);
         row (lblShrink,  shrinkBox);
         row (lblGrowMs,  growMsSl);
+        row (lblAnimMs,  animMsSl);
         row (lblAg,      agBox);
         row (lblHzMin,   hzMinBox);
         row (lblHzMax,   hzMaxBox);
@@ -409,8 +416,8 @@ private:
     juce::TextButton spColBtn;
     juce::TextButton defaultBtn, saveBtn, deleteBtn, folderBtn;
     juce::TextEditor nameEd;
-    juce::Slider newSlope, wheelSpeed, opPanel, opFill, opShadow, growMsSl;
-    juce::Label lblGrowMs, lblShrink;
+    juce::Slider newSlope, wheelSpeed, opPanel, opFill, opShadow, growMsSl, animMsSl;
+    juce::Label lblGrowMs, lblShrink, lblAnimMs;
     juce::ComboBox shrinkBox;
     juce::Label lblOpPanel, lblOpFill, lblOpShadow;
     juce::ToggleButton gainClick, wheelOn;
@@ -1301,6 +1308,7 @@ float TitQEditor::fMaxView() const
 void TitQEditor::reloadColours()
 {
     shrinkOn = TitQProcessor::settingInt ("dbShrink", 1) == 1;
+    animMs   = juce::jlimit (20, 3000, TitQProcessor::settingInt ("dbAnimMs", 400));
     growMs   = juce::jlimit (100, 5000, TitQProcessor::settingInt ("dbGrowMs", 600));
     opPanel  = juce::jlimit (0, 100, TitQProcessor::settingInt ("opPanel", 30)) / 100.f;
     opFill   = juce::jlimit (0, 200, TitQProcessor::settingInt ("opFill", 100)) / 100.f;
@@ -1560,7 +1568,7 @@ void TitQEditor::timerCallback()
 
     if (std::abs (gShown - gScale) > 1.0e-3)
     {   // la escala visible se acerca a la objetivo con suavidad (60 fotogramas/s): nada de saltos al subir o bajar
-        gShown += (gScale - gShown) * 0.16;
+        gShown += (gScale - gShown) * (1.0 - std::exp (-(1000.0 / 60.0) / (juce::jmax (20, animMs) / 3.0)));   // llega al ~95 % en animMs
         if (std::abs (gShown - gScale) < 0.02) gShown = gScale;
         curveDirty = true;
     }
