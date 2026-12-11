@@ -48,10 +48,37 @@ inline void titSkyShape (double gainDb, double& fMul, double& q) noexcept
 constexpr double kBoobtecDbPerStep    = 1.66;  // mando BOOB 0..10 -> 0..16.6 dB
 constexpr double kBoobtecAttDbPerStep = 2.04;  // mando ATTIT 0..10 -> 0..-20.4 dB
 constexpr double kBoobtecBoostQ = 0.445, kBoobtecAttQ = 0.43, kBoobtecBellQ = 0.73;
-// BOOBTEC High (banda de agudos): MODELO PROVISIONAL, aun sin medir contra el original.
+// BOOBTEC High (banda de agudos): modelo medido contra el original (ruido rosa); los giros intermedios de Boost y Atten se suponen lineales en dB.
 constexpr double kBoobHighSteps[7] = { 3000.0, 4000.0, 5000.0, 8000.0, 10000.0, 12000.0, 16000.0 };
 constexpr double kBoobHighAttSteps[3] = { 5000.0, 10000.0, 20000.0 };
-constexpr double kBoobHighDbPerStep = 1.6, kBoobHighAttDbPerStep = 2.0;
+constexpr double kBoobHighDbPerStep = 1.6, kBoobHighAttDbPerStep = 2.0;   // solo para colocar el nodo en el grafico
+// Medido sobre el original (ruido rosa -> funcion de transferencia):
+// Boost = campana. Para cada posicion KCS la frecuencia real del pico depende del ancho (tabla "agudo" y tabla "ancho >= 4.6").
+constexpr double kBoobHighCentreSharp[7] = { 2981.0, 4187.0, 5101.0, 8388.0, 10759.0, 12794.0, 15838.0 };
+constexpr double kBoobHighCentreBroad[7] = { 3079.0, 4452.0, 5413.0, 9343.0, 11777.0, 13604.0, 16243.0 };
+// Ancho 0..10 -> ganancia de la campana con Boost 10 (dB) y Q
+constexpr double kBoobHighBwKnots[6]  = { 0.0, 1.1, 2.2, 3.2, 4.6, 10.0 };
+constexpr double kBoobHighBwGain[6]   = { 19.6, 15.8, 13.9, 12.4, 11.1, 10.7 };
+constexpr double kBoobHighBwQ[6]      = { 0.68, 0.50, 0.42, 0.36, 0.31, 0.30 };
+// Atten = shelf agudo: frecuencia de esquina y atenuacion con Atten 10 (dB) para 5 / 10 / 20 kHz (Q equivalente 0.43)
+constexpr double kBoobHighAttCorner[3] = { 1927.0, 3615.0, 5980.0 };
+constexpr double kBoobHighAttDb10[3]   = { 20.12, 19.12, 16.78 };
+constexpr double kBoobHighAttQ = 0.43;
+// Mando de ancho de TIT Q (parametro q 0.3..3) -> ancho 0 (agudo, q 3) .. 10 (ancho, q 0.3)
+inline double boobHighBandwidth (double q) noexcept { return std::clamp (10.0 * std::log10 (3.0 / std::max (q, 1.0e-6)), 0.0, 10.0); }
+inline double boobHighInterp (const double* y, double bw) noexcept
+{
+    for (int i = 0; i < 5; ++i)
+        if (bw <= kBoobHighBwKnots[i + 1])
+            return y[i] + (bw - kBoobHighBwKnots[i]) / (kBoobHighBwKnots[i + 1] - kBoobHighBwKnots[i]) * (y[i + 1] - y[i]);
+    return y[5];
+}
+inline int boobHighIndex (double f) noexcept
+{
+    int best = 0;
+    for (int i = 1; i < 7; ++i) if (std::abs (std::log (f / kBoobHighSteps[i])) < std::abs (std::log (f / kBoobHighSteps[best]))) best = i;
+    return best;
+}
 inline double boobHighSnap (double f) noexcept
 {
     double best = kBoobHighSteps[0];
@@ -321,9 +348,18 @@ public:
                 const double bn = std::clamp ((double) s.boost * dyn / 10.0, 0.0, 1.0);
                 const double an = std::clamp ((double) s.atten * dyn / 10.0, 0.0, 1.0);
                 if (bn > 0.0)
-                    add (Biquad::peak (fs, std::clamp (boobHighSnap (f), 20.0, nyq), std::clamp (q, 0.3, 3.0), bn * 10.0 * kBoobHighDbPerStep));
+                {
+                    const double bw = boobHighBandwidth (q);
+                    const int i = boobHighIndex (f);
+                    const double mix = std::min (bw / 4.6, 1.0);
+                    const double fc = kBoobHighCentreSharp[i] + mix * (kBoobHighCentreBroad[i] - kBoobHighCentreSharp[i]);
+                    add (Biquad::peak (fs, std::clamp (fc, 20.0, nyq), boobHighInterp (kBoobHighBwQ, bw), bn * boobHighInterp (kBoobHighBwGain, bw)));
+                }
                 if (an > 0.0)
-                    add (Biquad::highShelf (fs, std::clamp (kBoobHighAttSteps[boobHighAttIndex (s.slope)], 20.0, nyq), 0.5, -an * 10.0 * kBoobHighAttDbPerStep));
+                {
+                    const int a = boobHighAttIndex (s.slope);
+                    add (Biquad::highShelf (fs, std::clamp (kBoobHighAttCorner[a], 20.0, nyq), kBoobHighAttQ, -an * kBoobHighAttDb10[a]));
+                }
                 break;
             }
             default: break;

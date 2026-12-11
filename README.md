@@ -47,4 +47,4 @@ TIT Q es un ecualizador gratuito de 10 bandas (VST3 y AU) con dinámica por band
 ## BOOBTEC (Low / High)
 BOOBTEC is a submenu in the curve list with two bands:
 - **Low**: the bass band (20/30/60/100 Hz steps, BOOB and ATTIT), measured against the reference unit.
-- **High**: the treble band (3, 4, 5, 8, 10, 12 and 16 kHz, Boost, Atten, Bandwidth and an Atten Sel of 5/10/20 kHz). **Provisional model**: its curves have not been measured against the reference unit yet.
+- **High**: the treble band (3, 4, 5, 8, 10, 12 and 16 kHz, Boost, Atten, Bandwidth and an Atten Sel of 5/10/20 kHz). Measured against the reference unit with pink noise: the peak frequencies, the gain/width relationship and the three Atten Sel shelves follow the measurements (within about 0.5 dB, up to 1.7 dB at 20 kHz with Atten Sel 20). The intermediate positions of the Boost and Atten knobs are assumed to be linear in dB (only the full-scale positions were measured).
