@@ -86,8 +86,9 @@ private:
     void setBoobtecFreqKnob (int mode);
     void showValueEditor (int k);
     void edgeGrow (bool atEdge);          // la escala de dB sube un paso solo si se mantiene el arrastre en el borde un rato (como Pro-Q, sin disparar)
-    juce::uint32 edgeSince = 0, shrinkSince = 0; int growMs = 1100; bool shrinkOn = true; double baseScale = 12.0;   // baseScale: escala elegida a mano / de arranque (la escala no baja de ahi)
+    juce::uint32 edgeSince = 0, shrinkSince = 0; int growMs = 450; bool shrinkOn = true; double baseScale = 12.0;   // baseScale: escala elegida a mano / de arranque (la escala no baja de ahi)
     void edgeShrink();
+    void showScale();
     std::vector<std::pair<int, juce::Rectangle<int>>> knobCaps;   // mando -> zona de su rotulo (se dibuja a mano debajo del mando)
     juce::Label valueEd; int editKnob = -1;
     float opPanel = 0.30f, opFill = 1.f, opShadow = 1.f;          // opacidades editables en Ajustes

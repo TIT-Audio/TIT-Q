@@ -91,7 +91,7 @@ public:
         label (lblGrowMs, tr ("Velocidad de la escala al arrastrar: ms en el borde por paso (más = más lenta)", "Scale speed when dragging: ms at the edge per step (more = slower)"));
         growMsSl.setSliderStyle (juce::Slider::LinearHorizontal); growMsSl.setRange (100.0, 3000.0, 50.0); growMsSl.setTextValueSuffix (" ms");
         growMsSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 20);
-        growMsSl.setValue (TitQProcessor::settingInt ("dbGrowMs", 1100), juce::dontSendNotification);
+        growMsSl.setValue (TitQProcessor::settingInt ("dbGrowMs", 450), juce::dontSendNotification);
         growMsSl.onValueChange = [this] { TitQProcessor::setSettingInt ("dbGrowMs", (int) growMsSl.getValue()); };
         addAndMakeVisible (growMsSl);
         opSlider (opPanel,  lblOpPanel,  tr ("Opacidad del fondo del panel de la banda (por defecto 30 %)", "Band panel background opacity (default 30 %)"), "opPanel", 30, 100);
@@ -1301,7 +1301,7 @@ float TitQEditor::fMaxView() const
 void TitQEditor::reloadColours()
 {
     shrinkOn = TitQProcessor::settingInt ("dbShrink", 1) == 1;
-    growMs   = juce::jlimit (100, 5000, TitQProcessor::settingInt ("dbGrowMs", 1100));
+    growMs   = juce::jlimit (100, 5000, TitQProcessor::settingInt ("dbGrowMs", 450));
     opPanel  = juce::jlimit (0, 100, TitQProcessor::settingInt ("opPanel", 30)) / 100.f;
     opFill   = juce::jlimit (0, 200, TitQProcessor::settingInt ("opFill", 100)) / 100.f;
     opShadow = juce::jlimit (0, 200, TitQProcessor::settingInt ("opShadow", 100)) / 100.f;
@@ -1338,7 +1338,6 @@ float TitQEditor::dbRange() const
 }
 void TitQEditor::edgeShrink()
 {   // la escala vuelve a bajar sola cuando ya no hace falta (Ajustes: "Baja sola" o "Se queda donde sube"); nunca baja de la escala elegida/de arranque
-    static const double steps[] = { 3, 6, 12, 18, 24, 30 };
     if (! shrinkOn || TitQProcessor::settingInt ("dbGrow", 1) != 1 || dragBand >= 0 || dragRangeBand >= 0 || dragSpBand >= 0) { shrinkSince = 0; return; }
     double need = 0.0;
     for (int b = 0; b < kNumBands; ++b)
@@ -1352,15 +1351,13 @@ void TitQEditor::edgeShrink()
     }
     for (float v : totalDb) need = std::max (need, (double) std::abs (v));
     need += 0.5;
-    double target = steps[5];
-    for (double v : steps) if (v >= std::max (need, baseScale)) { target = v; break; }
+    const double target = std::min (30.0, std::ceil (std::max (need, baseScale) / 3.0) * 3.0);
     if (target >= gScale) { shrinkSince = 0; return; }
     const auto now = juce::Time::getMillisecondCounter();
     if (shrinkSince == 0) { shrinkSince = now; return; }
-    if (now - shrinkSince < (juce::uint32) juce::jmax (1500, growMs * 2)) return;   // espera un rato antes de bajar un paso
+    if (now - shrinkSince < (juce::uint32) juce::jmax (1000, growMs * 3)) return;   // espera un rato antes de bajar un paso
     shrinkSince = now;
-    int idx = 0; for (int i = 0; i < 6; ++i) if (steps[i] < gScale) idx = i;
-    gScale = steps[idx]; dbBox.setSelectedId (idx + 1, juce::dontSendNotification); repaint();
+    gScale = std::max (target, gScale - 3.0); showScale();
 }
 
 void TitQEditor::edgeGrow (bool atEdge)
@@ -1370,15 +1367,22 @@ void TitQEditor::edgeGrow (bool atEdge)
     if (edgeSince == 0) { edgeSince = now; return; }
     if (now - edgeSince < (juce::uint32) growMs) return;   // hay que mantenerse en el borde: un paso cada growMs (Ajustes)
     edgeSince = now;
-    growScaleTo (dbRange() + 0.5);
+    growScaleTo (dbRange() + 0.5);   // un paso de 3 dB cada vez
+}
+
+void TitQEditor::showScale()
+{   // el selector muestra el valor actual; si no es uno de la lista (15, 21, 27...) se escribe como texto
+    static const int sc[6] = { 3, 6, 12, 18, 24, 30 };
+    int id = 0; for (int i = 0; i < 6; ++i) if (std::abs (sc[i] - gScale) < 0.01) id = i + 1;
+    dbBox.setTextWhenNothingSelected (juce::String (juce::CharPointer_UTF8 ("\xc2\xb1")) + juce::String (juce::roundToInt (gScale)) + " dB");
+    dbBox.setSelectedId (id, juce::dontSendNotification);
+    repaint();
 }
 
 void TitQEditor::growScaleTo (double db)
-{
-    static const double steps[] = { 3, 6, 12, 18, 24, 30 };
-    int idx = 5;
-    for (int i = 0; i < 6; ++i) if (steps[i] >= db) { idx = i; break; }
-    if (steps[idx] > gScale) { gScale = steps[idx]; dbBox.setSelectedId (idx + 1, juce::dontSendNotification); repaint(); }
+{   // sube de 3 en 3 dB (12, 15, 18, 21...) hasta cubrir db, sin saltar de golpe a 30
+    const double target = std::min (30.0, std::ceil (db / 3.0) * 3.0);
+    if (target > gScale) { gScale = std::min (target, gScale + 3.0); showScale(); }
 }
 
 // ---------- crear / borrar bandas ----------
