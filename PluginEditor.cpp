@@ -46,7 +46,7 @@ class SettingsPanel : public juce::Component
 public:
     explicit SettingsPanel (TitQProcessor& p) : proc (p)
     {
-        setSize (640, 640 + 112 + 400 + 180 + 200);
+        setSize (640, 600);
 
         auto label = [this] (juce::Label& l, const juce::String& t)
         {
@@ -295,67 +295,111 @@ public:
         nameEd.setText (proc.clickPresetName, juce::dontSendNotification);
         refreshPresetList();
         refreshControls();
+        // todos los controles hijos (la pestaña activa decide cuales se ven)
+        for (auto* c : getChildren()) allComps.push_back (c);
+        layoutTab();
     }
+
+    // ---- pestañas: cada categoria muestra solo sus controles ----
+    void setTab (int t) { tab = t; layoutTab(); repaint(); }
 
     void paint (juce::Graphics& g) override
     {
-        g.setColour (kPink.withAlpha (0.5f));
-        g.drawHorizontalLine (118, 12.f, (float) getWidth() - 12.f);
+        g.setFont (juce::Font (juce::FontOptions (13.f, juce::Font::bold)));
+        for (const auto& h : heads)
+        {
+            g.setColour (kPink2);
+            g.drawText (h.second, 12, h.first, 616, 20, juce::Justification::centredLeft);
+            g.setColour (kPink.withAlpha (0.4f));
+            g.drawHorizontalLine (h.first + 21, 12.f, 628.f);
+        }
     }
 
-    void resized() override
+    void resized() override { layoutTab(); }
+
+private:
+    void layoutTab()
     {
+        if (laying) return;
+        laying = true;
+        heads.clear();
+        // 1) todo oculto; 2) se coloca y muestra solo lo de la pestaña activa
+        for (auto* c : allComps) c->setVisible (false);
         const int lx = 12, lw = 260, cx = 280, cw = 348;
-        presetBox.setBounds (12, 12, 330, 26);   defaultBtn.setBounds (350, 12, 278, 26);
-        nameEd.setBounds (12, 46, 330, 26);      saveBtn.setBounds (350, 46, 130, 26);   deleteBtn.setBounds (486, 46, 142, 26);
-        folderBtn.setBounds (12, 80, 616, 26);
+        int y = 10;
+        auto head = [&] (const juce::String& t) { y += 6; heads.push_back ({ y, t }); y += 30; };
+        auto show = [&] (juce::Component& c) { c.setVisible (true); };
+        auto row = [&] (juce::Label& l, juce::Component& c) { l.setBounds (lx, y, lw, 26); c.setBounds (cx, y, cw, 26); show (l); show (c); y += 34; };
 
-        int y = 130;
-        auto row = [&] (juce::Label& l, juce::Component& c) { l.setBounds (lx, y, lw, 26); c.setBounds (cx, y, cw, 26); y += 36; };
-        row (lblMeter,   meterBox);
-        row (lblStartDb, startDbBox);
-        row (lblGrow,    growBox);
-        row (lblShrink,  shrinkBox);
-        row (lblGrowMs,  growMsSl);
-        row (lblAnimMs,  animMsSl);
-        row (lblAg,      agBox);
-        row (lblHzMin,   hzMinBox);
-        row (lblHzMax,   hzMaxBox);
-        row (lblOpPanel, opPanel); row (lblOpFill, opFill); row (lblOpShadow, opShadow);
-        y += 8;
-        row (lblColMode, colModeBox);
-        row (lblSpCol, spColBtn);
-        lblColors.setBounds (lx, y, 616, 22); y += 24;
-        for (int i = 0; i < titq::kNumBands; ++i) colBtn[i].setBounds (lx + (i % 8) * 76, y + (i / 8) * 30, 70, 26);
-        y += 126;
-        lblRanges.setBounds (lx, y, 616, 22); y += 24;
-        for (int i = 0; i < 6; ++i) { rngFrom[i].setBounds (lx, y, 80, 24); rngTo[i].setBounds (lx + 90, y, 80, 24); rngBtn[i].setBounds (lx + 180, y, 70, 24); y += 28; }
-        y += 10;
-        row (lblType,  newTypeBox);
-        row (lblSlope, newSlope);
-        row (lblBand,  bandBox);
-        gainClick.setBounds (lx, y, 616, 26); y += 36;
-        wheelOn.setBounds (lx, y, 616, 26); y += 36;
-        row (lblWheel, wheelSpeed);
-
-        lblZones.setBounds (lx, y, 616, 26); y += 32;
-        for (auto& z : rows)
+        if (tab == 0)
         {
-            z.name.setBounds (12, y, 140, 24);
-            z.action.setBounds (158, y, 130, 24);
-            z.clicks.setBounds (296, y, 100, 24);
-            z.slope.setBounds (404, y, 224, 24);
-            int x = 158; const int yy = y + 28;
-            z.lbl[0].setBounds (x, yy, 26, 24);  x += 28;
-            z.ed[0].setBounds (x, yy, 64, 24);   x += 68;
-            z.lbl[1].setBounds (x, yy, 22, 24);  x += 24;
-            z.ed[1].setBounds (x, yy, 64, 24);   x += 90;
-            z.lbl[2].setBounds (x, yy, 26, 24);  x += 28;
-            z.ed[2].setBounds (x, yy, 54, 24);   x += 58;
-            z.lbl[3].setBounds (x, yy, 22, 24);  x += 24;
-            z.ed[3].setBounds (x, yy, 54, 24);
-            y += 62;
+            head (tr ("Escala de dB", "dB scale"));
+            row (lblStartDb, startDbBox);
+            row (lblGrow,    growBox);
+            row (lblShrink,  shrinkBox);
+            row (lblGrowMs,  growMsSl);
+            row (lblAnimMs,  animMsSl);
+            head (tr ("Gráfica y analizador", "Graph and analyzer"));
+            row (lblMeter,   meterBox);
+            row (lblHzMin,   hzMinBox);
+            row (lblHzMax,   hzMaxBox);
+            head (tr ("General", "General"));
+            row (lblAg,      agBox);
         }
+        else if (tab == 1)
+        {
+            head (tr ("Transparencias", "Transparency"));
+            row (lblOpPanel, opPanel); row (lblOpFill, opFill); row (lblOpShadow, opShadow);
+            head (tr ("Colores de las sombras", "Shadow colours"));
+            row (lblColMode, colModeBox);
+            row (lblSpCol, spColBtn);
+            lblColors.setBounds (lx, y, 616, 22); show (lblColors); y += 26;
+            for (int i = 0; i < titq::kNumBands; ++i) { colBtn[i].setBounds (lx + (i % 8) * 76, y + (i / 8) * 30, 70, 26); show (colBtn[i]); }
+            y += 126;
+            lblRanges.setBounds (lx, y, 616, 22); show (lblRanges); y += 26;
+            for (int i = 0; i < 6; ++i) { rngFrom[i].setBounds (lx, y, 80, 24); rngTo[i].setBounds (lx + 90, y, 80, 24); rngBtn[i].setBounds (lx + 180, y, 70, 24);
+                                          show (rngFrom[i]); show (rngTo[i]); show (rngBtn[i]); y += 28; }
+        }
+        else
+        {
+            head (tr ("Preajustes de clics", "Click presets"));
+            presetBox.setBounds (12, y, 330, 26); defaultBtn.setBounds (350, y, 278, 26); show (presetBox); show (defaultBtn); y += 34;
+            nameEd.setBounds (12, y, 330, 26); saveBtn.setBounds (350, y, 130, 26); deleteBtn.setBounds (486, y, 142, 26); show (nameEd); show (saveBtn); show (deleteBtn); y += 34;
+            folderBtn.setBounds (12, y, 616, 26); show (folderBtn); y += 34;
+            head (tr ("Banda nueva y doble clic", "New band and double-click"));
+            row (lblType,  newTypeBox);
+            row (lblSlope, newSlope);
+            row (lblBand,  bandBox);
+            gainClick.setBounds (lx, y, 616, 26); show (gainClick); y += 34;
+            head (tr ("Rueda del ratón", "Mouse wheel"));
+            wheelOn.setBounds (lx, y, 616, 26); show (wheelOn); y += 34;
+            row (lblWheel, wheelSpeed);
+            head (tr ("Zonas de clic", "Click zones"));
+            lblZones.setBounds (lx, y, 616, 26); show (lblZones); y += 32;
+            for (auto& z : rows)
+            {
+                z.name.setBounds (12, y, 140, 24);
+                z.action.setBounds (158, y, 130, 24);
+                z.clicks.setBounds (296, y, 100, 24);
+                z.slope.setBounds (404, y, 224, 24);
+                int x = 158; const int yy = y + 28;
+                z.lbl[0].setBounds (x, yy, 26, 24);  x += 28;
+                z.ed[0].setBounds (x, yy, 64, 24);   x += 68;
+                z.lbl[1].setBounds (x, yy, 22, 24);  x += 24;
+                z.ed[1].setBounds (x, yy, 64, 24);   x += 90;
+                z.lbl[2].setBounds (x, yy, 26, 24);  x += 28;
+                z.ed[2].setBounds (x, yy, 54, 24);   x += 58;
+                z.lbl[3].setBounds (x, yy, 22, 24);  x += 24;
+                z.ed[3].setBounds (x, yy, 54, 24);
+                for (auto* c : { (juce::Component*) &z.name, (juce::Component*) &z.action, (juce::Component*) &z.clicks, (juce::Component*) &z.slope,
+                                 (juce::Component*) &z.lbl[0], (juce::Component*) &z.lbl[1], (juce::Component*) &z.lbl[2], (juce::Component*) &z.lbl[3],
+                                 (juce::Component*) &z.ed[0], (juce::Component*) &z.ed[1], (juce::Component*) &z.ed[2], (juce::Component*) &z.ed[3] }) show (*c);
+                y += 62;
+            }
+        }
+        const int h = y + 12;
+        if (getHeight() != h) setSize (640, h);
+        laying = false;
     }
 
 private:
@@ -407,6 +451,9 @@ private:
     };
 
     TitQProcessor& proc;
+    int tab = 0; bool laying = false;
+    std::vector<juce::Component*> allComps;
+    std::vector<std::pair<int, juce::String>> heads;
     juce::Array<juce::File> files;
 
     juce::ComboBox presetBox, newTypeBox, bandBox, meterBox, startDbBox, growBox, colModeBox, agBox, hzMinBox, hzMaxBox;
@@ -423,6 +470,43 @@ private:
     juce::ToggleButton gainClick, wheelOn;
     juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg, lblHzMin, lblHzMax;
     std::array<ZoneRow, ClickConfig::kNumZones> rows;
+};
+
+// Ventana de Ajustes: barra de pestañas fija arriba y, debajo, el panel con scroll
+class SettingsHost : public juce::Component
+{
+public:
+    SettingsHost (TitQProcessor& p, int height) : panel (new SettingsPanel (p))
+    {
+        const juce::String names[3] = { tr ("Escala y gráfica", "Scale and graph"), tr ("Apariencia", "Appearance"), tr ("Clics y ratón", "Clicks and mouse") };
+        for (int i = 0; i < 3; ++i)
+        {
+            tabBtn[i].setButtonText (names[i]);
+            tabBtn[i].setClickingTogglesState (true);
+            tabBtn[i].setRadioGroupId (4711);
+            tabBtn[i].setColour (juce::TextButton::buttonColourId, juce::Colour (0xff10040b));
+            tabBtn[i].setColour (juce::TextButton::buttonOnColourId, kPink);
+            tabBtn[i].setColour (juce::TextButton::textColourOffId, juce::Colour (0xffffd0e8));
+            tabBtn[i].setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+            tabBtn[i].onClick = [this, i] { panel->setTab (i); vp.setViewPosition (0, 0); };
+            addAndMakeVisible (tabBtn[i]);
+        }
+        tabBtn[0].setToggleState (true, juce::dontSendNotification);
+        vp.setViewedComponent (panel, true);
+        vp.setScrollBarsShown (true, false);
+        addAndMakeVisible (vp);
+        setSize (640 + vp.getScrollBarThickness(), height);
+    }
+    void resized() override
+    {
+        const int tw = (getWidth() - 8) / 3;
+        for (int i = 0; i < 3; ++i) tabBtn[i].setBounds (4 + i * tw, 4, tw - 4, 30);
+        vp.setBounds (0, 40, getWidth(), getHeight() - 40);
+    }
+private:
+    SettingsPanel* panel;
+    juce::Viewport vp;
+    juce::TextButton tabBtn[3];
 };
 } // namespace
 
@@ -893,16 +977,11 @@ void TitQEditor::showPresetMenu()
 }
 
 void TitQEditor::openSettings()
-{
-    // El panel mide 640 de alto: va dentro de un Viewport con scroll y limitado a la altura de la ventana
-    auto vp = std::make_unique<juce::Viewport>();
-    vp->setViewedComponent (new SettingsPanel (proc), true);
-    vp->setScrollBarsShown (true, false);
+{   // ventana de Ajustes con pestañas (Escala y gráfica / Apariencia / Clics y ratón), limitada a la altura de la ventana
     auto* top = getTopLevelComponent();
-    const int avail = juce::jmax (200, (top != nullptr ? top->getHeight() : getHeight()) - 90);
-    const int h = juce::jmin (640, avail);
-    vp->setSize (640 + (h < 640 ? vp->getScrollBarThickness() : 0), h);
-    juce::CallOutBox::launchAsynchronously (std::move (vp), (top != nullptr ? top : this)->getLocalArea (this, settingsBtn.getBounds()), top != nullptr ? top : this);
+    const int avail = juce::jmax (260, (top != nullptr ? top->getHeight() : getHeight()) - 90);
+    auto host = std::make_unique<SettingsHost> (proc, juce::jmin (700, avail));
+    juce::CallOutBox::launchAsynchronously (std::move (host), (top != nullptr ? top : this)->getLocalArea (this, settingsBtn.getBounds()), top != nullptr ? top : this);
 }
 
 void TitQEditor::selectBand (int b)
