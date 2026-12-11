@@ -538,7 +538,8 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     spFreeBtn.setTooltip (tr ("Sidechain libre del SP: dispara con el nivel de una banda de frecuencias elegida", "Free sidechain for SP: triggers from the level of a chosen frequency band"));
     addAndMakeVisible (spDirBox); addAndMakeVisible (spSrcBox); addAndMakeVisible (spFreeBtn); addAndMakeVisible (spTiltBtn);
     spTiltBtn.setTooltip (tr ("Inclinacion espectral de 3 dB/oct sobre la senal que dispara: los agudos disparan algo mas (resultado mas natural en mezclas completas)", "3 dB/oct spectral tilt on the triggering signal: highs trigger slightly more (more natural on full mixes)"));
-    deleteBtn.onClick = [this] { deleteBand (selected); };
+    deleteBtn.onClick = [this] { deleteSelection(); };
+    setWantsKeyboardFocus (true);
     addAndMakeVisible (deleteBtn);
     typeBtn.onClick = [this] { showTypeMenu(); };
     typeBtn.setTooltip (tr ("Forma de la curva de la banda", "Band curve shape"));
@@ -1020,6 +1021,7 @@ int TitQEditor::createBand (float freq, float gainDb, const juce::String& typeNa
 void TitQEditor::deleteBand (int b)
 {
     if (! isBandUsed (b)) return;
+    multiSel &= ~(1u << b);
     resetBandParams (b);                           // vuelve a quedar libre (used = false)
     updateEnabledStates();
 }
@@ -1249,6 +1251,48 @@ void TitQEditor::toggleParam (const juce::String& id)
 }
 
 // ---------- ratón ----------
+void TitQEditor::emptyClick (juce::Point<float> pos)
+{
+    // zonas de DOBLE clic (p. ej. high shelf en 12-18 kHz): los dos clics se detectan aquí mismo, sin depender del evento de
+    // doble clic del sistema (que se pierde si el ratón se mueve un píxel o si el segundo clic llega muy rápido)
+        int nb = -1;
+        const int zi = zoneAt (pos);
+        if (zi >= 0 && proc.clickConfig.zones[zi].clicks == 2)
+        {
+            const auto now = juce::Time::getMillisecondCounter();
+            const bool second = (now - lastZoneClickMs) < 600 && lastZoneClickPos.getDistanceFrom (pos) < 16.0f
+                                && (now - lastCreateMs) >= 600;
+            if (second) { lastZoneClickMs = 0; nb = createZoneBand (pos, zi); }
+            else        { lastZoneClickMs = now; lastZoneClickPos = pos; }
+        }
+        else
+            nb = createNewBandAt (pos);   // UN SOLO CLIC en una zona vacía: crea una banda en la primera posición libre (1..32)
+        if (nb >= 0) lastCreateMs = juce::Time::getMillisecondCounter();
+}
+
+void TitQEditor::deleteSelection()
+{
+    uint32_t bits = multiSel;
+    if (bits == 0 && isBandUsed (selected)) bits = 1u << selected;
+    for (int b = 0; b < kNumBands; ++b) if (bits & (1u << b)) deleteBand (b);
+    multiSel = 0;
+    repaint();
+}
+
+bool TitQEditor::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey) { deleteSelection(); return true; }
+    if (k == juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0))
+    {   // Ctrl/Cmd + A: selecciona todas las bandas creadas
+        multiSel = 0;
+        for (int b = 0; b < kNumBands; ++b) if (isBandUsed (b)) multiSel |= (1u << b);
+        repaint(); return true;
+    }
+    if (k == juce::KeyPress::escapeKey && multiSel != 0) { multiSel = 0; repaint(); return true; }
+    return false;
+}
+
+
 void TitQEditor::mouseDown (const juce::MouseEvent& e)
 {
     dragBand = -1;
@@ -1278,32 +1322,22 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
     // nodos de las bandas creadas (también las apagadas, para poder seleccionarlas)
     const int hit = findNode (e.position);
     if (hit < 0 && displayArea().contains (e.position))
-    {
-        // zonas de DOBLE clic (p. ej. high shelf en 12-18 kHz): los dos clics se detectan aquí mismo, sin depender del evento de
-        // doble clic del sistema (que se pierde si el ratón se mueve un píxel o si el segundo clic llega muy rápido)
-        int nb = -1;
-        const int zi = zoneAt (e.position);
-        if (zi >= 0 && proc.clickConfig.zones[zi].clicks == 2)
-        {
-            const auto now = juce::Time::getMillisecondCounter();
-            const bool second = (now - lastZoneClickMs) < 600 && lastZoneClickPos.getDistanceFrom (e.position) < 16.0f
-                                && (now - lastCreateMs) >= 600;
-            if (second) { lastZoneClickMs = 0; nb = createZoneBand (e.position, zi); }
-            else        { lastZoneClickMs = now; lastZoneClickPos = e.position; }
-        }
-        else
-            nb = createNewBandAt (e.position);   // UN SOLO CLIC en una zona vacía: crea una banda en la primera posición libre (1..32)
-        if (nb >= 0)
-        {
-            lastCreateMs = juce::Time::getMillisecondCounter();
-            dragBand = nb;
-            dragStartY = e.position.y; dragBoost0 = proc.apvts.getRawParameterValue (pid (nb, "boost"))->load();
-            proc.apvts.getParameter (pid (nb, "freq"))->beginChangeGesture();
-            proc.apvts.getParameter (pid (nb, "gain"))->beginChangeGesture();
-            proc.apvts.getParameter (pid (nb, "boost"))->beginChangeGesture();
-        }
+    {   // zona vacía: si se arrastra se dibuja un recuadro de selección; si solo es un clic, se crea la banda al soltar
+        marqueeActive = true; marqueeMoved = false; marqueeAdd = e.mods.isShiftDown() || e.mods.isCommandDown();
+        marqueeStart = marqueeNow = e.position;
+        grabKeyboardFocus();
         return;
     }
+    grabKeyboardFocus();
+    if (hit >= 0 && (e.mods.isShiftDown() || e.mods.isCommandDown()))
+    {   // Mayús/Ctrl + clic: añade o quita la banda de la selección múltiple
+        multiSel ^= (1u << hit);
+        if (isBandUsed (selected) && (multiSel & (1u << selected)) == 0 && (multiSel & (1u << hit))) multiSel |= (1u << selected);
+        selectBand (hit);
+        repaint();
+        return;
+    }
+    if (hit >= 0 && (multiSel & (1u << hit)) == 0) multiSel = 0;   // clic en una banda fuera de la selección: se vuelve a una sola
     if (hit >= 0)
     {
         selectBand (hit);
@@ -1320,6 +1354,13 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
 
 void TitQEditor::mouseDrag (const juce::MouseEvent& e)
 {
+    if (marqueeActive)
+    {
+        marqueeNow = e.position;
+        if (marqueeNow.getDistanceFrom (marqueeStart) > 5.f) marqueeMoved = true;
+        repaint (displayArea().toNearestInt().expanded (4));
+        return;
+    }
     if (dragSc) { setParam (pid (selected, "scfreq"), xToFreq (e.position.x)); return; }
     if (dragBand < 0) return;
     setParam (pid (dragBand, "freq"), xToFreq (e.position.x));
@@ -1334,8 +1375,26 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         setParam (pid (dragBand, "boost"), juce::jlimit (0.f, 10.f, dragBoost0 + (dragStartY - e.position.y) / (displayArea().getHeight() * 0.25f) * 10.f));
 }
 
-void TitQEditor::mouseUp (const juce::MouseEvent&)
+void TitQEditor::mouseUp (const juce::MouseEvent& e)
 {
+    if (marqueeActive)
+    {
+        marqueeActive = false;
+        if (marqueeMoved)
+        {
+            const auto r = juce::Rectangle<float> (marqueeStart, e.position);
+            uint32_t sel = marqueeAdd ? multiSel : 0;
+            int first = -1;
+            for (int b = 0; b < kNumBands; ++b)
+                if (isBandUsed (b) && r.contains (nodePosition (b))) { sel |= (1u << b); if (first < 0) first = b; }
+            multiSel = sel;
+            if (first >= 0) selectBand (first);
+        }
+        else if (multiSel != 0) multiSel = 0;          // clic en vacío: se quita la selección múltiple (no se crea banda)
+        else emptyClick (marqueeStart);
+        repaint();
+        return;
+    }
     if (dragSc)
         proc.apvts.getParameter (pid (selected, "scfreq"))->endChangeGesture();
     if (dragBand >= 0)
@@ -1597,6 +1656,34 @@ void TitQEditor::paint (juce::Graphics& g)
         if (i == 0) { curve.startNewSubPath (x, y); ghost.startNewSubPath (x, yG); }
         else        { curve.lineTo (x, y);          ghost.lineTo (x, yG); }
     }
+    // relleno translúcido de cada banda (su propia curva contra la línea de 0 dB), con el color de la banda
+    {
+        juce::Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (disp.toNearestInt());
+        const float y0 = dbToY (0.f);
+        for (int b = 0; b < kNumBands; ++b)
+        {
+            if (! isBandUsed (b) || ! isBandOn (b)) continue;
+            std::vector<float> xs, ys; float dev = 0.f;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
+                const float y = dbToY ((float) viewBands[(size_t) b].magnitudeDb (xToFreq (x), viewFs));
+                xs.push_back (x); ys.push_back (y); dev = juce::jmax (dev, std::abs (y - y0));
+            }
+            if (dev < 0.6f) continue;
+            juce::Path fill, edge;
+            fill.startNewSubPath (xs[0], y0);
+            for (size_t i = 0; i < xs.size(); ++i) { fill.lineTo (xs[i], ys[i]); if (i == 0) edge.startNewSubPath (xs[i], ys[i]); else edge.lineTo (xs[i], ys[i]); }
+            fill.lineTo (xs.back(), y0); fill.closeSubPath();
+            const bool hot = b == selected || (multiSel & (1u << b)) != 0;
+            const auto col = bandColour (b);
+            g.setColour (col.withAlpha (hot ? 0.26f : 0.13f));
+            g.fillPath (fill);
+            g.setColour (col.withAlpha (hot ? 0.80f : 0.40f));
+            g.strokePath (edge, juce::PathStrokeType ((hot ? 1.4f : 1.f) * s));
+        }
+    }
     // sombra de color de cada banda dinámica: el hueco entre su curva en reposo y su curva con la dinámica a fondo (muy transparente)
     for (int b = 0; b < kNumBands; ++b)
     {
@@ -1679,9 +1766,18 @@ void TitQEditor::paint (juce::Graphics& g)
         g.fillEllipse (p.x - r, p.y - r, 2 * r, 2 * r);
         g.setColour (kPink2.withAlpha (on ? 1.f : 0.45f));
         g.drawEllipse (p.x - r, p.y - r, 2 * r, 2 * r, 1.5f);
+        if (multiSel & (1u << b)) { g.setColour (juce::Colours::white.withAlpha (0.9f)); g.drawEllipse (p.x - r - 3.f * s, p.y - r - 3.f * s, 2 * r + 6.f * s, 2 * r + 6.f * s, 1.5f); }
         g.setColour (juce::Colours::white.withAlpha (on ? 1.f : 0.5f));
         g.setFont (10.f * s);
         g.drawText (juce::String (b + 1), (int) (p.x - r), (int) (p.y - r), (int) (2 * r), (int) (2 * r), juce::Justification::centred);
+    }
+
+    // recuadro de selección
+    if (marqueeActive && marqueeMoved)
+    {
+        const auto r = juce::Rectangle<float> (marqueeStart, marqueeNow);
+        g.setColour (juce::Colours::white.withAlpha (0.10f)); g.fillRect (r);
+        g.setColour (juce::Colours::white.withAlpha (0.75f)); g.drawRect (r, 1.f);
     }
 
     // panel de la banda seleccionada: caja transparente sobre la grafica (deja ver el fondo)

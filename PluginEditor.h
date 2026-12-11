@@ -10,6 +10,9 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void emptyClick (juce::Point<float> pos);   // clic sin arrastre en una zona vacía: crea una banda (o la zona de 2 clics)
+    void deleteSelection();                     // borra las bandas seleccionadas con el recuadro (o la banda activa)
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -159,6 +162,10 @@ private:
     std::array<titq::EqBand, titq::kNumBands> ghostBands;  // curva estática (dinámica en reposo)
     int lastTypeSeen = -1;
     int dragBand = -1;
+    // selección con recuadro (arrastrar en una zona vacía) y selección múltiple (Mayús/Ctrl + clic en un nodo)
+    uint32_t multiSel = 0;                       // bit b = banda b seleccionada
+    bool marqueeActive = false, marqueeMoved = false, marqueeAdd = false;
+    juce::Point<float> marqueeStart, marqueeNow;
     float dragStartY = 0.f, dragBoost0 = 0.f;   // BOOBTEC: arrastrar el nodo arriba/abajo mueve el control Boost (BOOB)
     bool dragSc = false;
 
