@@ -103,6 +103,7 @@ public:
         opSlider (opPanel,  lblOpPanel,  tr ("Opacidad del fondo del panel de la banda (por defecto 30 %)", "Band panel background opacity (default 30 %)"), "opPanel", 30, 100);
         opSlider (opFill,   lblOpFill,   tr ("Opacidad del relleno de cada banda", "Opacity of each band's fill"), "opFill", 100, 200);
         opSlider (opShadow, lblOpShadow, tr ("Opacidad de las sombras (dinámica y SP)", "Opacity of the shadows (dynamics and SP)"), "opShadow", 100, 200);
+        opSlider (opNode,   lblOpNode,   tr ("Opacidad del indicador del nodo (Hz/dB/Q)", "Node indicator opacity (Hz/dB/Q)"), "opNode", 45, 100);
         label (lblAg,      tr ("Autogain al crear el plugin", "Auto Gain when the plugin is created"));
         agBox.addItem (tr ("Apagado (por defecto)", "Off (default)"), 1); agBox.addItem (tr ("Encendido", "On"), 2);
         agBox.setSelectedId (TitQProcessor::settingInt ("autogain", 0) == 1 ? 2 : 1, juce::dontSendNotification);
@@ -349,7 +350,7 @@ private:
         else if (tab == 1)
         {
             head (tr ("Transparencias", "Transparency"));
-            row (lblOpPanel, opPanel); row (lblOpFill, opFill); row (lblOpShadow, opShadow);
+            row (lblOpPanel, opPanel); row (lblOpFill, opFill); row (lblOpShadow, opShadow); row (lblOpNode, opNode);
             head (tr ("Colores de las sombras", "Shadow colours"));
             row (lblColMode, colModeBox);
             row (lblSpCol, spColBtn);
@@ -463,10 +464,10 @@ private:
     juce::TextButton spColBtn;
     juce::TextButton defaultBtn, saveBtn, deleteBtn, folderBtn;
     juce::TextEditor nameEd;
-    juce::Slider newSlope, wheelSpeed, opPanel, opFill, opShadow, growMsSl, animMsSl;
+    juce::Slider newSlope, wheelSpeed, opPanel, opFill, opShadow, opNode, growMsSl, animMsSl;
     juce::Label lblGrowMs, lblShrink, lblAnimMs;
     juce::ComboBox shrinkBox;
-    juce::Label lblOpPanel, lblOpFill, lblOpShadow;
+    juce::Label lblOpPanel, lblOpFill, lblOpShadow, lblOpNode;
     juce::ToggleButton gainClick, wheelOn;
     juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg, lblHzMin, lblHzMax;
     std::array<ZoneRow, ClickConfig::kNumZones> rows;
@@ -1392,6 +1393,7 @@ void TitQEditor::reloadColours()
     opPanel  = juce::jlimit (0, 100, TitQProcessor::settingInt ("opPanel", 30)) / 100.f;
     opFill   = juce::jlimit (0, 200, TitQProcessor::settingInt ("opFill", 100)) / 100.f;
     opShadow = juce::jlimit (0, 200, TitQProcessor::settingInt ("opShadow", 100)) / 100.f;
+    opNode   = juce::jlimit (0, 100, TitQProcessor::settingInt ("opNode", 45)) / 100.f;
     hzMinSet = TitQProcessor::settingInt ("hzMin", 20);
     hzMaxSet = TitQProcessor::settingInt ("hzMax", 21000);
     for (int i = 0; i < titq::kNumBands; ++i)
@@ -2767,8 +2769,8 @@ void TitQEditor::paint (juce::Graphics& g)
             float bx = juce::jlimit (disp.getX() + 4.f, disp.getRight() - w - 4.f, np.x - w * 0.5f);
             float by = np.y + 20.f * s; if (by + hgt > disp.getBottom() - 4.f) by = np.y - 20.f * s - hgt;
             const auto box = juce::Rectangle<float> (bx, by, w, hgt);
-            g.setColour (juce::Colour (0xff0a0207).withAlpha (0.82f)); g.fillRoundedRectangle (box, 6.f * s);
-            g.setColour (bandColour (pb).withAlpha (0.9f));            g.drawRoundedRectangle (box, 6.f * s, 1.f);
+            g.setColour (juce::Colour (0xff0a0207).withAlpha (opNode)); g.fillRoundedRectangle (box, 6.f * s);
+            g.setColour (bandColour (pb).withAlpha (0.35f + 0.55f * opNode)); g.drawRoundedRectangle (box, 6.f * s, 1.f);
             g.setFont (juce::Font (juce::FontOptions (10.5f * s, juce::Font::bold)));
             g.setColour (juce::Colours::white);
             int ln = 0; for (const auto& t : { l1, l2, l3 }) { if (t.isEmpty()) continue; g.drawText (t, box.withTrimmedTop (4.f * s + ln * lh).withHeight (lh), juce::Justification::centred); ++ln; }
