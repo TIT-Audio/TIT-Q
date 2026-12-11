@@ -54,6 +54,23 @@ private:
         }
     };
 
+    // flecha de desplegar (abajo = cerrado, arriba = abierto), dibujada a mano para no depender de la tipografia
+    struct ArrowToggle : juce::Button
+    {
+        ArrowToggle() : juce::Button ("expand") { setClickingTogglesState (true); }
+        void paintButton (juce::Graphics& g, bool over, bool) override
+        {
+            const auto b = getLocalBounds().toFloat().reduced (0.5f);
+            g.setColour (juce::Colour (0xff10040b).withAlpha (over ? 0.55f : 0.35f)); g.fillRoundedRectangle (b, 4.f);
+            g.setColour (juce::Colour (0xffff2e9a).withAlpha (0.75f));               g.drawRoundedRectangle (b, 4.f, 1.f);
+            const auto c = b.getCentre(); const float r = juce::jmin (b.getWidth(), b.getHeight()) * 0.2f;
+            juce::Path p;
+            if (getToggleState()) p.addTriangle (c.x - r, c.y + r * 0.6f, c.x + r, c.y + r * 0.6f, c.x, c.y - r * 0.8f);
+            else                  p.addTriangle (c.x - r, c.y - r * 0.6f, c.x + r, c.y - r * 0.6f, c.x, c.y + r * 0.8f);
+            g.setColour (juce::Colour (0xffff7ac0)); g.fillPath (p);
+        }
+    };
+
     struct Knob
     {
         LimitedSlider s;
@@ -152,10 +169,23 @@ private:
     std::unique_ptr<ButtonAtt> agAtt;
     juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" }, spFreeBtn { "SP Free SC" }, spTiltBtn { "Tilt" };
     juce::TextButton deleteBtn { "Delete" };
-    juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" }, closeBtn { "x" };   // panel de banda: forma (menu de curvas), banda anterior/siguiente, cerrar panel
+    juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" };   // barra de la banda: forma (menu de curvas), banda anterior/siguiente
+    juce::ComboBox slopeBox;                                      // pendiente como menu (6, 12, 18... dB/oct), sin ruleta, como en Pro-Q
+    ArrowToggle expandBtn;                                        // despliega/pliega el cajon de dinamica y SP
+    bool drawerOpen = true;
+    juce::Rectangle<int> barRect, drawerRect;                     // barra de la banda (bajo la grafica) y cajon (bajo la ventana base)
+    std::vector<std::pair<juce::Rectangle<int>, juce::String>> barCaptions;
+    double logicalH = 614.0;                                      // alto logico de la ventana (614 + cajon desplegado)
+    void applyWindowHeight();
+    double desiredLogicalHeight() const;
+    bool lastDynOn = false, lastSpOn = false; int lastBandForDrawer = -1;
+    int slopeListType = -999; float slopeShown = -1.f; std::vector<float> slopeVals;
+    void syncSlopeBox (int type);
+    void showBandContextMenu (int b);
+    void buildTypeMenu (juce::PopupMenu& m, int cur, int idOffset);
     juce::TextButton bandBtn;              // "Banda: N": desplegable en 3 columnas (4 columnas de 8)
     void showBandMenu();
-    bool panelOpen = true;                 // el panel de la banda seleccionada se ve (se cierra con la x y se vuelve a abrir al elegir una banda)
+    bool panelOpen = true;
     juce::Rectangle<int> panelRect;        // zona que ocupa el panel (vacia si no se ve)
     void showTypeMenu();
     void layoutPanel();
