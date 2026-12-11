@@ -123,7 +123,7 @@ private:
     int currentOs = 0, osFactor = 1;
 
     titq::Biquad soloFilter;
-    double soloF = -1.0, soloQ = -1.0;
+    double soloF = -1.0, soloQ = -1.0; int soloKind = -1;
     juce::AudioBuffer<float> dryChunk;
     float lastOutGain = 1.f;
 

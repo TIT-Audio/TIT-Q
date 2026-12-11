@@ -74,7 +74,7 @@ void TitQProcessor::prepareToPlay (double sampleRate, int)
     dryChunk.setSize (2, kChunk);
     spEngine.prepare (sampleRate); spActive = false;   // spActiveFlag NO se toca: al reiniciar el host por el cambio de latencia, hacerlo provocaba un bucle de reinicios
     soloFilter.reset();
-    soloF = soloQ = -1.0;
+    soloF = soloQ = -1.0; soloKind = -1;
     lastOutGain = juce::Decibels::decibelsToGain (outParam->load());
     agPre = agPost = 0.0; agLast = 1.f;
 
@@ -442,7 +442,14 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             q = juce::jlimit (0.3, 10.0, apTitQ ((double) s.gain));
         else if (s.type == Bell || s.type == SLTIT || s.type == TIT250)
             q = juce::jlimit (0.3, 10.0, (double) s.q);
-        if (f != soloF || q != soloQ) { soloFilter.set (Biquad::bandpass (fs, f, q)); soloF = f; soloQ = q; }
+        // en los cortes el solo escucha lo que se quita (Low Cut: por debajo de la frecuencia; High Cut: por encima), no una banda alrededor
+        const int kind = (s.type == LowCut || s.type == SLTITLowCut) ? 1 : ((s.type == HighCut || s.type == SLTITHighCut) ? 2 : 0);
+        if (kind != 0) q = 0.7071;
+        if (f != soloF || q != soloQ || kind != soloKind)
+        {
+            soloFilter.set (kind == 1 ? Biquad::lowpass (fs, f, q) : kind == 2 ? Biquad::highpass (fs, f, q) : Biquad::bandpass (fs, f, q));
+            soloF = f; soloQ = q; soloKind = kind;
+        }
     };
 
     // el solo respeta el canal de la banda: Stereo = L y R, Mid = solo el mid (en ambos lados), Side = solo el side, L / R = solo ese canal
