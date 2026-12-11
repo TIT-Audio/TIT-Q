@@ -53,6 +53,10 @@ SL TIT is a submenu. All the curves were measured on the reference console chann
 - **Low-pass**: 2-pole (12 dB/oct) filter, the frequency is the -3 dB point (3 to 20 kHz).
 - **Low Shelf** (30 to 450 Hz) and **High Shelf** (1.5 to 16 kHz): shelves with a fixed gentle slope. The frequency you set is the knob frequency of the original, which is not the corner of the shelf: the plugin converts it with the measured tables (for example the 30 Hz position has its corner near 80 Hz).
 
+## AP TIT (Bell / Low Shelf / High Shelf)
+
+AP TIT is a submenu. The two shelves were measured on the reference 4-band proportional-Q unit with pink noise (every frequency position, boost and cut). Their frequency is free: the corner is interpolated between the measured positions (and extrapolated beyond them), and it also moves with the gain like the reference does (high shelf corner rises with boost; low shelf corner drops slightly). Fit error is about 0.1 dB at the measured points. The SL TIT shelves and cuts are also free in frequency now, interpolated between the measured points.
+
 ## BOOBTEC (Low / High)
 BOOBTEC is a submenu in the curve list with two bands:
 - **Low**: the bass band (20/30/60/100 Hz steps, BOOB and ATTIT), measured against the reference unit.

@@ -9,13 +9,14 @@ enum BandType
 {
     Bell = 0, LowShelf, HighShelf, LowCut, HighCut, TiltShelf, TiltFlat,
     SLTIT, BOOBTEC, TITSKY, TIT250, APTIT, Notch, BandPass, AllPass, BOOBTECHigh,
-    SLTITLowCut, SLTITHighCut, SLTITLowShelf, SLTITHighShelf, NumBandTypes
+    SLTITLowCut, SLTITHighCut, SLTITLowShelf, SLTITHighShelf, APTITLowShelf, APTITHighShelf, NumBandTypes
 };
 
 // curvas que no tienen ganancia (no se pueden hacer dinamicas ni se arrastran en vertical): cortes, notch, band pass y all pass
 inline bool isBoobtec (int t) noexcept { return t == BOOBTEC || t == BOOBTECHigh; }
 inline bool isSltitCut (int t) noexcept { return t == SLTITLowCut || t == SLTITHighCut; }
 inline bool isSltitShelf (int t) noexcept { return t == SLTITLowShelf || t == SLTITHighShelf; }
+inline bool isApShelf (int t) noexcept { return t == APTITLowShelf || t == APTITHighShelf; }
 inline bool isSltit (int t) noexcept { return t == SLTIT || isSltitCut (t) || isSltitShelf (t); }
 inline bool typeHasNoGain (int t) { return t == LowCut || t == HighCut || t == Notch || t == BandPass || t == AllPass || isSltitCut (t); }
 
@@ -67,6 +68,36 @@ inline double sltitShelfCorner (const double* label, const double* corner, doubl
     const int i = f <= label[1] ? 0 : 1;
     const double t = std::log (f / label[i]) / std::log (label[i + 1] / label[i]);
     return std::exp (std::log (corner[i]) + t * std::log (corner[i + 1] / corner[i]));
+}
+
+// AP TIT shelves (graves / agudos): medidos contra el original (ruido rosa) a +6 dB en cada posicion del mando de frecuencia.
+// La frecuencia de la banda es libre: la esquina se interpola en log-log entre las posiciones medidas (y se extrapola fuera de ellas).
+// La esquina tambien depende de los dB: agudos suben con el realce (~(g/6.3)^0.38; el corte queda ~9 % mas bajo), graves bajan un poco (~(g/6.5)^-0.10).
+constexpr double kApLfLabel[7]  = { 30.0, 40.0, 50.0, 100.0, 200.0, 300.0, 400.0 };
+constexpr double kApLfCorner[7] = { 101.0, 152.0, 174.0, 329.0, 763.0, 1130.0, 1694.0 };
+constexpr double kApHfLabel[7]  = { 2500.0, 5000.0, 7000.0, 10000.0, 12500.0, 15000.0, 20000.0 };
+constexpr double kApHfCorner[7] = { 704.0, 1235.0, 1800.0, 2542.0, 3182.0, 3771.0, 4281.0 };
+constexpr double kApLowShelfQ = 0.47, kApHighShelfQ = 0.50;
+inline double apShelfCorner (const double* label, const double* corner, int n, double f) noexcept
+{
+    if (f <= label[0]) return f * corner[0] / label[0];
+    if (f >= label[n - 1]) return f * corner[n - 1] / label[n - 1];
+    int i = 0;
+    while (i < n - 2 && f > label[i + 1]) ++i;
+    const double t = std::log (f / label[i]) / std::log (label[i + 1] / label[i]);
+    return std::exp (std::log (corner[i]) + t * std::log (corner[i + 1] / corner[i]));
+}
+inline double apHighCorner (double f, double g) noexcept
+{
+    const double c = apShelfCorner (kApHfLabel, kApHfCorner, 7, f);
+    const double a = std::clamp (std::abs (g), 1.0, 14.0);
+    return c * std::pow (a / 6.3, 0.38) * (g < 0.0 ? 0.91 : 1.0);
+}
+inline double apLowCorner (double f, double g) noexcept
+{
+    const double c = apShelfCorner (kApLfLabel, kApLfCorner, 7, f);
+    const double a = std::clamp (std::abs (g), 1.0, 14.0);
+    return c * std::pow (a / 6.5, -0.10) * (g < 0.0 ? 1.04 : 1.0);
 }
 
 // BOOBTEC High (banda de agudos): modelo medido contra el original (ruido rosa); incluye curvas de los mandos y la interaccion Boost+Atten.
@@ -328,7 +359,7 @@ public:
             case SLTITHighCut:
             {
                 const bool lc = s.type == SLTITLowCut;
-                const double fcut = lc ? std::clamp (f, kSltitHpMin, kSltitHpMax) : std::clamp (f, kSltitLpMin, std::min (kSltitLpMax, nyq));
+                const double fcut = lc ? std::clamp (f, 10.0, 0.45 * nyq) : std::clamp (f, 20.0, 0.98 * nyq);
                 CutSec secs[8];
                 const int cnt = cutPrototype (lc ? 18.0 : 12.0, secs);
                 const double C = 1.0 / std::tan (kPi * fcut / fs);
@@ -337,10 +368,17 @@ public:
                 break;
             }
             case SLTITLowShelf:
-                add (Biquad::lowShelf (fs, std::clamp (sltitShelfCorner (kSltitLfLabel, kSltitLfCorner, std::clamp (f, 30.0, 450.0)), 10.0, nyq), kSltitLowShelfQ, g));
+                add (Biquad::lowShelf (fs, std::clamp (sltitShelfCorner (kSltitLfLabel, kSltitLfCorner, std::clamp (f, 10.0, nyq * 0.9)), 10.0, nyq), kSltitLowShelfQ, g));
                 break;
             case SLTITHighShelf:
-                add (Biquad::highShelf (fs, std::clamp (sltitShelfCorner (kSltitHfLabel, kSltitHfCorner, std::clamp (f, 1500.0, 16000.0)), 10.0, nyq), kSltitHighShelfQ, g));
+                add (Biquad::highShelf (fs, std::clamp (sltitShelfCorner (kSltitHfLabel, kSltitHfCorner, std::clamp (f, 20.0, nyq * 0.9)), 10.0, nyq), kSltitHighShelfQ, g));
+                break;
+
+            case APTITLowShelf:
+                add (Biquad::lowShelf (fs, std::clamp (apLowCorner (f, g), 10.0, nyq), kApLowShelfQ, g));
+                break;
+            case APTITHighShelf:
+                add (Biquad::highShelf (fs, std::clamp (apHighCorner (f, g), 10.0, nyq), kApHighShelfQ, g));
                 break;
 
             case Notch:    add (Biquad::notch    (fs, f, q)); break;
