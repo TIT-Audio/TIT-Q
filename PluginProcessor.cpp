@@ -22,7 +22,7 @@ TitQProcessor::TitQProcessor()
         p.scsrc = get ("scsrc"); p.scfree = get ("scfree"); p.scfreq = get ("scfreq"); p.scq = get ("scq"); p.chmode = get ("chmode");
         p.sp = get ("sp"); p.spthr = get ("spthr"); p.spdepth = get ("spdepth"); p.spratio = get ("spratio"); p.spknee = get ("spknee");
         p.spatt = get ("spatt"); p.sprel = get ("sprel"); p.spdens = get ("spdens"); p.splo = get ("splo"); p.sphi = get ("sphi");
-        p.spdir = get ("spdir"); p.spsrc = get ("spsrc"); p.spscfree = get ("spscfree"); p.spscfreq = get ("spscfreq"); p.spscq = get ("spscq");
+        p.spdir = get ("spdir"); p.spsrc = get ("spsrc"); p.spscfree = get ("spscfree"); p.spscfreq = get ("spscfreq"); p.spscq = get ("spscq"); p.sptilt = get ("sptilt");
     }
     for (auto& a : dynAmount) a.store (0.f);
     osParam  = apvts.getRawParameterValue ("os");
@@ -330,7 +330,7 @@ titq::SpBand TitQProcessor::readSpBand (int b) const
     s.thrDb = p.spthr->load(); s.depthDb = p.spdepth->load(); s.ratio = p.spratio->load(); s.kneeDb = p.spknee->load();
     s.attMs = p.spatt->load(); s.relMs = p.sprel->load(); s.density = p.spdens->load() * 0.01;
     s.expand = p.spdir->load() > 0.5f; s.useExt = p.spsrc->load() > 0.5f; s.scFree = p.spscfree->load() > 0.5f;
-    s.scFreq = p.spscfreq->load(); s.scQ = p.spscq->load();
+    s.scFreq = p.spscfreq->load(); s.scQ = p.spscq->load(); s.tilt = p.sptilt->load() > 0.5f;
     return s;
 }
 

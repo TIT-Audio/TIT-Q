@@ -31,7 +31,7 @@ int main()
     // 2) banda activa alrededor de 2 kHz: el tono baja claramente, el ruido casi no
     {
         SpectralEngine e; e.prepare (fs);
-        bands[0].active = true; bands[0].freq = 2000; bands[0].q = 0.7; bands[0].thrDb = 0; bands[0].depthDb = 18; bands[0].ratio = 10; bands[0].attMs = 5; bands[0].relMs = 50;
+        bands[0].active = true; bands[0].freq = 2000; bands[0].q = 0.7; bands[0].thrDb = 0; bands[0].depthDb = -18; bands[0].ratio = 10; bands[0].attMs = 5; bands[0].relMs = 50;
         auto a = L, b = R;
         for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bands); }
         auto rms = [&] (const std::vector<float>& v, int i0, int i1) { double s = 0; for (int i = i0; i < i1; ++i) s += v[(size_t) i] * v[(size_t) i]; return std::sqrt (s / (i1 - i0)); };
@@ -45,7 +45,7 @@ int main()
     {
         SpectralEngine e; e.prepare (fs);
         std::array<SpBand, SpectralEngine::kMaxBands> bb;
-        bb[0].active = true; bb[0].freq = 2000; bb[0].q = 0.7; bb[0].thrDb = thr; bb[0].depthDb = 18; bb[0].ratio = 10; bb[0].attMs = 5; bb[0].relMs = 50;
+        bb[0].active = true; bb[0].freq = 2000; bb[0].q = 0.7; bb[0].thrDb = thr; bb[0].depthDb = -18; bb[0].ratio = 10; bb[0].attMs = 5; bb[0].relMs = 50;
         auto a = L, b = R;
         for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bb); }
         double s0 = 0, s1 = 0; for (int i = 100000; i < 140000; ++i) { s0 += l0[(size_t) i] * l0[(size_t) i]; s1 += a[(size_t) (i + 2048)] * a[(size_t) (i + 2048)]; }
@@ -57,7 +57,7 @@ int main()
     {
         SpectralEngine e; e.prepare (fs);
         std::array<SpBand, SpectralEngine::kMaxBands> bb;
-        bb[0].active = true; bb[0].expand = true; bb[0].freq = 8000; bb[0].q = 0.4; bb[0].thrDb = -40; bb[0].depthDb = 18; bb[0].ratio = 4; bb[0].attMs = 5; bb[0].relMs = 50;
+        bb[0].active = true; bb[0].expand = true; bb[0].freq = 8000; bb[0].q = 0.4; bb[0].thrDb = -40; bb[0].depthDb = -18; bb[0].ratio = 4; bb[0].attMs = 5; bb[0].relMs = 50;
         auto a = L, b = R;
         for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bb); }
         double s0 = 0, s1 = 0; for (int i = 100000; i < 140000; ++i) { s0 += l0[(size_t) i] * l0[(size_t) i]; s1 += a[(size_t) (i + 2048)] * a[(size_t) (i + 2048)]; }
@@ -68,12 +68,39 @@ int main()
     {
         SpectralEngine e; e.prepare (fs);
         std::array<SpBand, SpectralEngine::kMaxBands> bb;
-        bb[0].active = true; bb[0].scFree = true; bb[0].scFreq = 2000; bb[0].scQ = 2; bb[0].freq = 2000; bb[0].q = 0.7; bb[0].thrDb = -30; bb[0].depthDb = 12; bb[0].ratio = 10; bb[0].attMs = 5; bb[0].relMs = 50;
+        bb[0].active = true; bb[0].scFree = true; bb[0].scFreq = 2000; bb[0].scQ = 2; bb[0].freq = 2000; bb[0].q = 0.7; bb[0].thrDb = -30; bb[0].depthDb = -12; bb[0].ratio = 10; bb[0].attMs = 5; bb[0].relMs = 50;
         auto a = L, b = R;
         for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bb); }
         double s0 = 0, s1 = 0; for (int i = 100000; i < 140000; ++i) { s0 += l0[(size_t) i] * l0[(size_t) i]; s1 += a[(size_t) (i + 2048)] * a[(size_t) (i + 2048)]; }
         std::printf ("sidechain libre: cambio %.1f dB\n", 10 * std::log10 (s1 / s0));
         CHECK (10 * std::log10 (s1 / s0) < -3.0, "el sidechain libre debe disparar la reduccion");
+    }
+    // 6) rango positivo = realza: con umbral -30 el tono sube
+    {
+        SpectralEngine e; e.prepare (fs);
+        std::array<SpBand, SpectralEngine::kMaxBands> bb;
+        bb[0].active = true; bb[0].freq = 2000; bb[0].q = 0.7; bb[0].thrDb = -30; bb[0].depthDb = 9; bb[0].ratio = 10; bb[0].attMs = 5; bb[0].relMs = 50;
+        auto a = L, b = R;
+        for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bb); }
+        double s0 = 0, s1 = 0; for (int i = 100000; i < 140000; ++i) { s0 += l0[(size_t) i] * l0[(size_t) i]; s1 += a[(size_t) (i + 2048)] * a[(size_t) (i + 2048)]; }
+        std::printf ("realzar: cambio %.1f dB\n", 10 * std::log10 (s1 / s0));
+        CHECK (10 * std::log10 (s1 / s0) > 3.0, "el rango positivo debe realzar");
+    }
+    // 7) densidad: baja = zona mas ancha -> mas reduccion total que con densidad alta (mismo tono + ruido)
+    {
+        double ch[2];
+        for (int k = 0; k < 2; ++k)
+        {
+            SpectralEngine e; e.prepare (fs);
+            std::array<SpBand, SpectralEngine::kMaxBands> bb;
+            bb[0].active = true; bb[0].freq = 2000; bb[0].q = 0.7; bb[0].thrDb = -30; bb[0].depthDb = -18; bb[0].ratio = 10; bb[0].attMs = 5; bb[0].relMs = 50; bb[0].density = k == 0 ? 0.0 : 1.0;
+            auto a = L, b = R;
+            for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bb); }
+            double s0 = 0, s1 = 0; for (int i = 100000; i < 140000; ++i) { s0 += l0[(size_t) i] * l0[(size_t) i]; s1 += a[(size_t) (i + 2048)] * a[(size_t) (i + 2048)]; }
+            ch[k] = 10 * std::log10 (s1 / s0);
+        }
+        std::printf ("densidad 0: %.1f dB, densidad 100: %.1f dB\n", ch[0], ch[1]);
+        CHECK (ch[0] <= ch[1] + 0.01, "densidad baja debe actuar sobre una zona mas ancha");
     }
     std::printf (fails ? "HAY FALLOS\n" : "Todas las pruebas de SP han pasado.\n");
     return fails ? 1 : 0;

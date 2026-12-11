@@ -66,7 +66,7 @@ private:
         std::atomic<float> *used, *on, *type, *freq, *gain, *q, *slope, *boost, *atten, *solo,
                            *dyn, *dyndir, *range, *thr, *ratio, *attack, *release, *knee,
                            *scsrc, *scfree, *scfreq, *scq, *chmode,
-                           *sp, *spthr, *spdepth, *spratio, *spknee, *spatt, *sprel, *spdens, *splo, *sphi, *spdir, *spsrc, *spscfree, *spscfreq, *spscq;
+                           *sp, *spthr, *spdepth, *spratio, *spknee, *spatt, *sprel, *spdens, *splo, *sphi, *spdir, *spsrc, *spscfree, *spscfreq, *spscq, *sptilt;
     };
 
     struct BandRuntime

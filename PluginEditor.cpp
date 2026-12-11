@@ -10,7 +10,7 @@ static const juce::Colour kPink2 (0xffff7ac0);
 static const char* kKnobIds[]   = { "freq", "gain", "q", "slope", "boost", "atten", "range", "thr", "ratio", "attack", "release", "knee", "scfreq", "scq",
                                      "spthr", "spdepth", "spratio", "spknee", "spatt", "sprel", "spdens", "splo", "sphi", "spscfreq", "spscq" };
 static const char* kKnobNames[] = { "Freq", "Gain", "Q", "Slope", "BOOB", "ATTIT", "Range", "Threshold", "Ratio", "Attack", "Release", "Knee", "SC Freq", "SC Q",
-                                     "SP Thr", "SP Depth", "SP Ratio", "SP Knee", "SP Attack", "SP Release", "SP Density", "SP From", "SP To", "SP SC Freq", "SP SC Q" };
+                                     "SP Thr", "SP Range", "SP Ratio", "SP Knee", "SP Attack", "SP Release", "SP Density", "SP From", "SP To", "SP SC Freq", "SP SC Q" };
 
 // escala de frecuencias hasta 21k: 20-100 de 20 en 20, 100-1k de 100 en 100, 1k-10k de 1k en 1k, luego 20k y 21k
 static const float kFreqLabels[] = { 20.f, 40.f, 60.f, 80.f, 100.f, 200.f, 300.f, 400.f, 500.f, 600.f, 700.f, 800.f, 900.f,
@@ -530,7 +530,8 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     spDirBox.addItemList (juce::StringArray { "SP: Compress", "SP: Expand" }, 1);
     spSrcBox.addItemList (juce::StringArray { "SP SC: Internal", "SP SC: External" }, 1);
     spFreeBtn.setTooltip (tr ("Sidechain libre del SP: dispara con el nivel de una banda de frecuencias elegida", "Free sidechain for SP: triggers from the level of a chosen frequency band"));
-    addAndMakeVisible (spDirBox); addAndMakeVisible (spSrcBox); addAndMakeVisible (spFreeBtn);
+    addAndMakeVisible (spDirBox); addAndMakeVisible (spSrcBox); addAndMakeVisible (spFreeBtn); addAndMakeVisible (spTiltBtn);
+    spTiltBtn.setTooltip (tr ("Inclinacion espectral de 3 dB/oct sobre la senal que dispara: los agudos disparan algo mas (resultado mas natural en mezclas completas)", "3 dB/oct spectral tilt on the triggering signal: highs trigger slightly more (more natural on full mixes)"));
     deleteBtn.onClick = [this] { deleteBand (selected); };
     addAndMakeVisible (deleteBtn);
     typeBtn.onClick = [this] { showTypeMenu(); };
@@ -723,7 +724,7 @@ void TitQEditor::selectBand (int b)
     panelOpen = true;
     bandButtons[(size_t) b].setToggleState (true, juce::dontSendNotification);
 
-    typeAtt.reset(); onAtt.reset(); soloAtt.reset(); dynAtt.reset(); scSrcAtt.reset(); dirAtt.reset(); freeAtt.reset(); spAtt.reset(); spDirAtt.reset(); spSrcAtt.reset(); spFreeAtt.reset(); chAtt.reset();
+    typeAtt.reset(); onAtt.reset(); soloAtt.reset(); dynAtt.reset(); scSrcAtt.reset(); dirAtt.reset(); freeAtt.reset(); spAtt.reset(); spDirAtt.reset(); spSrcAtt.reset(); spFreeAtt.reset(); spTiltAtt.reset(); chAtt.reset();
     typeAtt  = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "type"),   typeBox);
     onAtt    = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "on"),     onBtn);
     soloAtt  = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "solo"),   soloBtn);
@@ -732,6 +733,7 @@ void TitQEditor::selectBand (int b)
     spDirAtt = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "spdir"),  spDirBox);
     spSrcAtt = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "spsrc"),  spSrcBox);
     spFreeAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "spscfree"), spFreeBtn);
+    spTiltAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "sptilt"), spTiltBtn);
     scSrcAtt = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "scsrc"),  scSrcBox);
     dirAtt   = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "dyndir"), dirBox);
     freeAtt  = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "scfree"), freeBtn);
@@ -858,7 +860,7 @@ void TitQEditor::layoutPanel()
     vis (prevBtn, true); vis (nextBtn, true); vis (closeBtn, true); vis (bandBtn, true);
     vis (dynBtn, ! noGain); vis (spBtn, ! noGain && ! isBoobtec (type));
     vis (scSrcBox, dynOn); vis (dirBox, dynOn); vis (freeBtn, dynOn);
-    vis (spDirBox, spOn); vis (spSrcBox, spOn); vis (spFreeBtn, spOn);
+    vis (spDirBox, spOn); vis (spSrcBox, spOn); vis (spFreeBtn, spOn); vis (spTiltBtn, spOn);
     typeBox.setVisible (false);
 
     if (! show) { panelRect = {}; return; }
@@ -884,7 +886,7 @@ void TitQEditor::layoutPanel()
     scSrcBox.setBounds (lx, y1 + S (34), colW, S (26)); dirBox.setBounds (lx, y1, colW, S (26)); freeBtn.setBounds (lx, y1 + S (68), colW, S (26));
     scWarn.setBounds (rx, y1, S (132), S (60));
     {   const int y2 = dynOn ? y1 + S (138) : y1;
-        spDirBox.setBounds (lx, y2, colW, S (26)); spSrcBox.setBounds (lx, y2 + S (34), colW, S (26)); spFreeBtn.setBounds (lx, y2 + S (68), colW, S (26)); }
+        spDirBox.setBounds (lx, y2, colW, S (26)); spSrcBox.setBounds (lx, y2 + S (34), colW, S (26)); spFreeBtn.setBounds (lx, y2 + S (68), colW, S (26)); spTiltBtn.setBounds (lx, y2 + S (100), colW, S (26)); }
 
     auto place = [&] (const bool* flags, int y, int kw)
     {
@@ -1625,7 +1627,7 @@ void TitQEditor::paint (juce::Graphics& g)
             const double f = xToFreq (x);
             const double base = ghostBands[(size_t) b].magnitudeDb (f, viewFs);
             xs.push_back (x); y0s.push_back (dbToY ((float) base));
-            y1s.push_back (dbToY ((float) (base - sb.depthDb * titq::SpectralEngine::zoneWeight (sb, f))));
+            y1s.push_back (dbToY ((float) (base + sb.depthDb * titq::SpectralEngine::zoneWeight (sb, f))));
         }
         for (size_t i = 0; i < xs.size(); ++i) { if (i == 0) { sh.startNewSubPath (xs[i], y0s[i]); edge.startNewSubPath (xs[i], y1s[i]); } else { sh.lineTo (xs[i], y0s[i]); edge.lineTo (xs[i], y1s[i]); } }
         for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], y1s[i]);

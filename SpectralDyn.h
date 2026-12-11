@@ -17,7 +17,8 @@ struct SpBand
     double freq = 1000.0, q = 1.0;
     double lo = 20.0, hi = 21000.0;                 // rango en Hz dentro del que puede actuar
     double thrDb = 0.0;          // umbral absoluto en dB (en dB); 0 = automático (relativo al entorno espectral)
-    double depthDb = 6.0, ratio = 4.0, kneeDb = 6.0, attMs = 20.0, relMs = 200.0, density = 0.5;
+    double depthDb = -6.0, ratio = 4.0, kneeDb = 6.0, attMs = 20.0, relMs = 200.0, density = 0.5;
+    bool   tilt = true;          // inclinacion espectral de 3 dB/oct sobre la señal que dispara (los agudos disparan algo mas)
     bool   expand = false;       // false = comprime (actua por encima del umbral), true = expande (actua por debajo)
     bool   useExt = false;       // el detector escucha la entrada de sidechain externa
     bool   scFree = false;       // sidechain libre: el disparo es el nivel de una banda (scFreq, scQ), no el de cada bin
@@ -148,13 +149,14 @@ private:
         {
             // niveles en dBFS (un seno a plena escala da 0 dB en su bin) de la entrada y, si hace falta, de la entrada externa
             constexpr float norm = (float) kN / 4.f;
-            std::array<float, kBins> L {}, Le {};
+            std::array<float, kBins> L {}, Le {}, tiltDb {};
             std::array<double, kBins + 1> cum {}, cumE {};
             for (int k = 0; k < kBins; ++k)
             {
                 float p = std::norm (X[0][(size_t) k]);
                 if (numCh > 1) p = 0.5f * (p + std::norm (X[1][(size_t) k]));
                 L[(size_t) k] = 20.f * std::log10 (std::sqrt (p) / norm + 1e-9f);
+                if (k > 0) tiltDb[(size_t) k] = 3.f * (float) std::log2 ((double) k * fs / kN / 1000.0);
                 cum[(size_t) k + 1] = cum[(size_t) k] + L[(size_t) k];
             }
             std::array<Cx, kN> E;
@@ -186,7 +188,7 @@ private:
                     const double bw = 2.0 * std::asinh (1.0 / (2.0 * std::max (0.1, b.scQ))) / std::log (2.0);
                     const int k0 = std::max (1, (int) std::floor (b.scFreq * std::pow (2.0, -bw * 0.5) * kN / fs)), k1 = std::min (kBins - 1, std::max (k0, (int) std::ceil (b.scFreq * std::pow (2.0, bw * 0.5) * kN / fs)));
                     double pw = 0.0;
-                    for (int k = k0; k <= k1; ++k) pw += std::pow (10.0, Ls[(size_t) k] / 10.0);
+                    for (int k = k0; k <= k1; ++k) pw += std::pow (10.0, (Ls[(size_t) k] + (b.tilt ? tiltDb[(size_t) k] : 0.f)) / 10.0);
                     const float lvl = (float) (10.0 * std::log10 (pw + 1e-12));
                     float& ref = autoRef[(size_t) bi];
                     const double cf = std::exp (-hopSec / 2.0);   // referencia lenta (2 s) para el modo automático
@@ -206,13 +208,13 @@ private:
                         else
                         {
                             const float lv = Ls[(size_t) k];
-                            over = autoThr ? lv - avgOf (cs, k, std::max (3, (int) std::lround (k * 0.14))) - 6.0 : lv - b.thrDb;
+                            over = autoThr ? lv - avgOf (cs, k, std::max (3, (int) std::lround (k * 0.14))) - 6.0 : lv + (b.tilt ? tiltDb[(size_t) k] : 0.f) - b.thrDb;
                         }
                         if (b.expand) over = -over;     // expandir: actua por debajo del umbral
                         double e;
                         if (knee > 0.0 && over > -knee * 0.5 && over < knee * 0.5) e = (over + knee * 0.5) * (over + knee * 0.5) / (2.0 * knee);
                         else e = std::max (0.0, over);
-                        target = -std::min (b.depthDb, e * slope) * w;
+                        target = (b.depthDb < 0.0 ? -1.0 : 1.0) * std::min (std::abs (b.depthDb), e * slope) * w;   // depthDb < 0 recorta, > 0 realza
                     }
                     tg[(size_t) k] = target;
                 }
@@ -224,7 +226,9 @@ private:
                     {
                         const int wdt = std::max (m, (int) std::lround (k * 0.02 * m));
                         double mn = 0.0;
-                        for (int j = std::max (1, k - wdt); j <= std::min (kBins - 1, k + wdt); ++j) mn = std::min (mn, tg[(size_t) j] * (1.0 - 0.5 * std::abs (j - k) / (wdt + 1)));
+                        for (int j = std::max (1, k - wdt); j <= std::min (kBins - 1, k + wdt); ++j)
+                        {   const double v = tg[(size_t) j] * (1.0 - 0.5 * std::abs (j - k) / (wdt + 1));
+                            if (std::abs (v) > std::abs (mn)) mn = v; }
                         d[(size_t) k] = mn;
                     }
                     tg = d;
@@ -232,7 +236,7 @@ private:
                 for (int k = 1; k < kBins; ++k)
                 {
                     const double cur = sm[(size_t) k];
-                    const double c = tg[(size_t) k] < cur ? ca : cr;      // más reducción = ataque; menos = release
+                    const double c = std::abs (tg[(size_t) k]) > std::abs (cur) ? ca : cr;      // más efecto = ataque; menos = release
                     sm[(size_t) k] = (float) (c * cur + (1.0 - c) * tg[(size_t) k]);
                     gdb[(size_t) k] += sm[(size_t) k];
                 }
@@ -246,7 +250,7 @@ private:
             auto& x = X[(size_t) c];
             for (int k = 0; k < kBins; ++k)
             {
-                const float g = std::pow (10.f, std::max (-60.f, gdb[(size_t) k]) / 20.f);
+                const float g = std::pow (10.f, std::clamp (gdb[(size_t) k], -60.f, 30.f) / 20.f);
                 x[(size_t) k] *= g;
                 if (k > 0 && k < kN / 2) x[(size_t) (kN - k)] = std::conj (x[(size_t) k]);
             }

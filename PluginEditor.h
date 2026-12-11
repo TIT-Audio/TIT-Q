@@ -135,7 +135,7 @@ private:
     int selected = 0;
     std::array<juce::TextButton, titq::kNumBands> bandButtons;
     juce::ComboBox typeBox, scSrcBox, dirBox, chBox, spDirBox, spSrcBox;
-    juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" }, spFreeBtn { "SP Free SC" };
+    juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" }, spFreeBtn { "SP Free SC" }, spTiltBtn { "Tilt" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" }, closeBtn { "x" };   // panel de banda: forma (menu de curvas), banda anterior/siguiente, cerrar panel
     juce::TextButton bandBtn;              // "Banda: N": desplegable en 3 columnas (1-5, 6-10, 11-15)
@@ -146,7 +146,7 @@ private:
     void layoutPanel();
     juce::Label scWarn;
     std::unique_ptr<ComboAtt> typeAtt, scSrcAtt, dirAtt, chAtt, spDirAtt, spSrcAtt;
-    std::unique_ptr<ButtonAtt> onAtt, soloAtt, dynAtt, freeAtt, spAtt, spFreeAtt;
+    std::unique_ptr<ButtonAtt> onAtt, soloAtt, dynAtt, freeAtt, spAtt, spFreeAtt, spTiltAtt;
 
     // freq gain q slope boost atten | range thr ratio attack release knee scfreq scq
     enum { kFreq, kGain, kQ, kSlope, kBoost, kAtten, kRange, kThr, kRatio, kAttack, kRelease, kKnee, kScFreq, kScQ,
