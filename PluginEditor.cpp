@@ -2227,7 +2227,16 @@ void TitQEditor::paint (juce::Graphics& g)
             if (dev < 0.6f) continue;
             juce::Path fill, edge;
             fill.startNewSubPath (xs[0], y0);
-            for (size_t i = 0; i < xs.size(); ++i) { fill.lineTo (xs[i], ys[i]); if (i == 0) edge.startNewSubPath (xs[i], ys[i]); else edge.lineTo (xs[i], ys[i]); }
+            // el borde solo se traza donde la curva se separa de 0 dB: asi no queda una linea de color cruzando todo el espectro
+            bool pen = false;
+            for (size_t i = 0; i < xs.size(); ++i)
+            {
+                fill.lineTo (xs[i], ys[i]);
+                const bool off = std::abs (ys[i] - y0) > 0.7f * (float) scale || (i > 0 && std::abs (ys[i - 1] - y0) > 0.7f * (float) scale);
+                if (! off) { pen = false; continue; }
+                if (! pen) { edge.startNewSubPath (xs[i > 0 ? i - 1 : i], ys[i > 0 ? i - 1 : i]); pen = true; }
+                edge.lineTo (xs[i], ys[i]);
+            }
             fill.lineTo (xs.back(), y0); fill.closeSubPath();
             const bool hot = b == selected || (multiSel & (1u << b)) != 0;
             const auto col = bandColour (b);
