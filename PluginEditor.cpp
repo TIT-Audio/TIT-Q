@@ -1466,6 +1466,23 @@ int TitQEditor::findDynCurve (juce::Point<float> p) const
     return best;
 }
 
+void TitQEditor::closeRangeEditor()
+{
+    if (rangeEdit == nullptr) return;
+    rangeEdit->setVisible (false);
+    juce::Component::SafePointer<TitQEditor> safe (this);
+    juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->rangeEdit.reset(); });
+}
+
+void TitQEditor::applyRangeEditor()
+{
+    if (rangeEdit == nullptr || ! rangeEdit->isVisible()) return;
+    const juce::String t = rangeEdit->getText().trim();
+    if (t.containsAnyOf ("0123456789") && rangeEditBand >= 0)
+        setParamGesture (pid (rangeEditBand, "range"), juce::jlimit (-24.f, 24.f, t.getFloatValue()));
+    closeRangeEditor();
+}
+
 void TitQEditor::showRangeEditor (int b)
 {
     if (! isBandUsed (b)) return;
@@ -1478,15 +1495,10 @@ void TitQEditor::showRangeEditor (int b)
     rangeEdit->setTooltip (tr ("Rango dinamico en dB: positivo = upward (sube), negativo = downward (baja)", "Dynamic range in dB: positive = upward (boost), negative = downward (cut)"));
     rangeEdit->setText (juce::String (proc.apvts.getRawParameterValue (pid (b, "range"))->load(), 1), false);
     rangeEdit->selectAll();
-    auto close = [this] { if (rangeEdit != nullptr) rangeEdit->setVisible (false); juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<TitQEditor> (this)] { if (safe != nullptr) safe->rangeEdit.reset(); }); };
-    auto finish = [this, b, close] {
-        if (rangeEdit == nullptr || ! rangeEdit->isVisible()) return;
-        const juce::String t = rangeEdit->getText().trim();
-        if (t.containsAnyOf ("0123456789")) setParamGesture (pid (b, "range"), juce::jlimit (-24.f, 24.f, t.getFloatValue()));
-        close();
-    };
-    rangeEdit->onReturnKey = finish; rangeEdit->onFocusLost = finish;
-    rangeEdit->onEscapeKey = close;
+    rangeEditBand = b;
+    rangeEdit->onReturnKey = [this] { applyRangeEditor(); };
+    rangeEdit->onFocusLost = [this] { applyRangeEditor(); };
+    rangeEdit->onEscapeKey = [this] { closeRangeEditor(); };
     addAndMakeVisible (*rangeEdit);
     rangeEdit->grabKeyboardFocus();
 }
@@ -2033,7 +2045,7 @@ void TitQEditor::paint (juce::Graphics& g)
         {
             g.setFont (juce::Font (juce::FontOptions (12.f * s, juce::Font::bold)));
             g.setColour (juce::Colours::white);
-            g.drawText ((rangeDyn > 0.f ? "upward +" : "downward ") + juce::String (rangeDyn, 1) + " dB", (int) (node.x + 10.f * s), (int) (yT - 8.f * s), (int) (130.f * s), (int) (16.f * s), juce::Justification::centredLeft);
+            g.drawText (juce::String (rangeDyn > 0.f ? "upward +" : "downward ") + juce::String (rangeDyn, 1) + " dB", (int) (node.x + 10.f * s), (int) (yT - 8.f * s), (int) (130.f * s), (int) (16.f * s), juce::Justification::centredLeft);
         }
     }
 

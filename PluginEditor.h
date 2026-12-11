@@ -115,7 +115,10 @@ private:
     juce::Point<float> nodePosition (int band) const;
     int findNode (juce::Point<float> p) const;
     int findDynCurve (juce::Point<float> p) const;          // banda dinamica cuya curva de rango (la "sombra") esta bajo el puntero, o -1
-    void showRangeEditor (int b);                            // doble clic en esa curva: escribir el rango en dB
+    void showRangeEditor (int b);
+    void applyRangeEditor();
+    void closeRangeEditor();
+    int rangeEditBand = -1;                            // doble clic en esa curva: escribir el rango en dB
     void setParam (const juce::String& id, float realValue);
     void toggleParam (const juce::String& id);
     void buildSpectrumPaths (const titspec::StereoSpectrum& sp,
