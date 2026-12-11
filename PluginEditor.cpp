@@ -1341,9 +1341,9 @@ void TitQEditor::edgeGrow (bool atEdge)
 void TitQEditor::growScaleTo (double db)
 {
     static const double steps[] = { 3, 6, 12, 18, 24, 30 };
-    for (double v : steps)
-        if (v >= db) { if (v > gScale) { gScale = v; dbBox.setSelectedId ((int) (&v - steps) + 1, juce::dontSendNotification); repaint(); } return; }
-    if (gScale < 30.0) { gScale = 30.0; dbBox.setSelectedId (6, juce::dontSendNotification); repaint(); }
+    int idx = 5;
+    for (int i = 0; i < 6; ++i) if (steps[i] >= db) { idx = i; break; }
+    if (steps[idx] > gScale) { gScale = steps[idx]; dbBox.setSelectedId (idx + 1, juce::dontSendNotification); repaint(); }
 }
 
 // ---------- crear / borrar bandas ----------
