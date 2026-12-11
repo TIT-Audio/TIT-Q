@@ -626,6 +626,18 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     spDirBox.addItemList (juce::StringArray { "SP: Compress", "SP: Expand" }, 1);
     spSrcBox.addItemList (juce::StringArray { "SP SC: Internal", "SP SC: External" }, 1);
     spFreeBtn.setTooltip (tr ("Sidechain libre del SP: dispara con el nivel de una banda de frecuencias elegida", "Free sidechain for SP: triggers from the level of a chosen frequency band"));
+    for (auto* b : { &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn })
+    {
+        b->setClickingTogglesState (true);
+        b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff10040b));
+        b->setColour (juce::TextButton::buttonOnColourId, kPink);
+        b->setColour (juce::TextButton::textColourOffId, juce::Colour (0xffffd0e8));
+        b->setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        addChildComponent (*b);
+    }
+    autoRelBtn.setTooltip (tr ("A: release automatico (se adapta a la señal)", "A: automatic release (adapts to the signal)"));
+    spAutoRelBtn.setTooltip (tr ("A: release automatico del SP (se adapta a la señal)", "A: SP automatic release (adapts to the signal)"));
+    spAutoThrBtn.setTooltip (tr ("A: umbral automatico del SP (relativo al espectro, sin umbral fijo)", "A: SP automatic threshold (relative to the spectrum, no fixed threshold)"));
     addAndMakeVisible (spDirBox); addAndMakeVisible (spSrcBox); addAndMakeVisible (spFreeBtn); addAndMakeVisible (spTiltBtn);
     spTiltBtn.setTooltip (tr ("Inclinacion espectral de 3 dB/oct sobre la senal que dispara: los agudos disparan algo mas (resultado mas natural en mezclas completas)", "3 dB/oct spectral tilt on the triggering signal: highs trigger slightly more (more natural on full mixes)"));
     deleteBtn.onClick = [this] { deleteSelection(); };
@@ -885,7 +897,7 @@ void TitQEditor::selectBand (int b)
     panelOpen = true; panelClosed = false;
     bandButtons[(size_t) b].setToggleState (true, juce::dontSendNotification);
 
-    typeAtt.reset(); onAtt.reset(); soloAtt.reset(); dynAtt.reset(); scSrcAtt.reset(); dirAtt.reset(); freeAtt.reset(); spAtt.reset(); spDirAtt.reset(); spSrcAtt.reset(); spFreeAtt.reset(); spTiltAtt.reset(); chAtt.reset();
+    typeAtt.reset(); onAtt.reset(); soloAtt.reset(); dynAtt.reset(); scSrcAtt.reset(); dirAtt.reset(); freeAtt.reset(); spAtt.reset(); spDirAtt.reset(); spSrcAtt.reset(); spFreeAtt.reset(); spTiltAtt.reset(); chAtt.reset(); autoRelAtt.reset(); spAutoThrAtt.reset(); spAutoRelAtt.reset();
     typeAtt  = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "type"),   typeBox);
     onAtt    = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "on"),     onBtn);
     soloAtt  = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "solo"),   soloBtn);
@@ -895,6 +907,9 @@ void TitQEditor::selectBand (int b)
     spSrcAtt = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "spsrc"),  spSrcBox);
     spFreeAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "spscfree"), spFreeBtn);
     spTiltAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "sptilt"), spTiltBtn);
+    autoRelAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "autorel"), autoRelBtn);
+    spAutoThrAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "spautothr"), spAutoThrBtn);
+    spAutoRelAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "spautorel"), spAutoRelBtn);
     scSrcAtt = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "scsrc"),  scSrcBox);
     dirAtt   = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "dyndir"), dirBox);
     freeAtt  = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "scfree"), freeBtn);
@@ -1143,7 +1158,7 @@ void TitQEditor::layoutPanel()
     for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); knobs[(size_t) i].l.setText (knobCaption (i), juce::dontSendNotification); }
     if (boobHigh) { knobs[kQ].l.setText (tr ("Ancho", "Bandwidth"), juce::dontSendNotification); knobs[kSlope].l.setText ("Attit Sel", juce::dontSendNotification); }
     juce::Component* const panelComps[] = { &typeBtn, &onBtn, &soloBtn, &dynBtn, &spBtn, &chBox, &prevBtn, &nextBtn, &bandBtn, &closeBtn, &slopeBox, &expandBtn,
-                                            &scSrcBox, &dirBox, &freeBtn, &spDirBox, &spSrcBox, &spFreeBtn, &spTiltBtn };
+                                            &scSrcBox, &dirBox, &freeBtn, &spDirBox, &spSrcBox, &spFreeBtn, &spTiltBtn, &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn };
     for (auto* c : panelComps) c->setVisible (false);
     for (auto& k : knobs) k.s.setVisible (false);
     scWarn.setVisible (false);
@@ -1230,6 +1245,17 @@ void TitQEditor::layoutPanel()
             tx += w;
         }
     }
+    // botones A (automatico) junto al umbral del SP y a cada release: esquina superior derecha de su mando
+    auto placeA = [&] (juce::TextButton& btn, int knobIdx)
+    {
+        const auto& sl = knobs[(size_t) knobIdx].s;
+        if (! sl.isVisible()) return;
+        const auto r = sl.getBounds();
+        btn.setBounds (r.getRight() - S (10), r.getY() - S (4), S (18), S (16));
+        btn.setVisible (true); btn.toFront (false);
+    };
+    if (secDyn) placeA (autoRelBtn, kRelease);
+    if (secSp) { placeA (spAutoThrBtn, kSpThr); placeA (spAutoRelBtn, kSpRel); }
     valueEd.toFront (false);
 }
 
@@ -1778,7 +1804,7 @@ bool TitQEditor::curveHover (juce::Point<float> p, juce::Point<float>& snapped) 
 {
     if (barRect.contains (p.toInt()) || drawerRect.contains (p.toInt())) return false;
     const auto d = displayArea();
-    if (! d.contains (p) || dragBand >= 0 || dragRangeBand >= 0 || dragSc) return false;
+    if (! d.contains (p) || dragBand >= 0 || dragRangeBand >= 0 || dragSpBand >= 0 || dragSc) return false;
     if (! panelRect.isEmpty() && panelRect.contains (p.toInt())) return false;
     if (juce::String fI, qI; scFreeActive (fI, qI) && scStrip().contains (p)) return false;
     if (findNode (p) >= 0 || findDynCurve (p) >= 0) return false;
@@ -1808,6 +1834,32 @@ void TitQEditor::mouseMove (const juce::MouseEvent& e)
 void TitQEditor::mouseExit (const juce::MouseEvent&)
 {
     if (hoverOn || hoverNode >= 0) { hoverOn = false; hoverNode = -1; repaint (displayArea().toNearestInt().expanded (4)); }
+}
+
+int TitQEditor::findSpCurve (juce::Point<float> p, float& weightOut) const
+{   // borde inferior de la sombra azul del SP de cada banda: se puede agarrar y arrastrar para cambiar su rango
+    const auto d = displayArea();
+    if (! d.contains (p) || cacheSteps < 2) return -1;
+    const double f = xToFreq (p.x);
+    const int i = juce::jlimit (0, cacheSteps, juce::roundToInt ((p.x - d.getX()) / d.getWidth() * (float) cacheSteps));
+    const float tol = 8.f * (float) scale;
+    int best = -1; float bestDist = 1.0e9f;
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        if (! isBandUsed (b) || ! isBandOn (b) || (size_t) i >= magGhost[(size_t) b].size() || ! magOn[(size_t) b]) continue;
+        const auto sb = proc.readSpBand (b);
+        if (! sb.active) continue;
+        const double w = titq::SpectralEngine::zoneWeight (sb, f);
+        if (w < 0.15) continue;
+        const float y0 = dbToY (magGhost[(size_t) b][(size_t) i]);
+        const float y1 = dbToY ((float) (magGhost[(size_t) b][(size_t) i] + sb.depthDb * w));
+        if (std::abs (y1 - y0) < 3.f * (float) scale) continue;
+        float dist = std::abs (p.y - y1);
+        if (dist > tol) continue;
+        if (b == selected) dist -= 4.f;
+        if (dist < bestDist) { bestDist = dist; best = b; weightOut = (float) w; }
+    }
+    return best;
 }
 
 int TitQEditor::findDynCurve (juce::Point<float> p) const
@@ -1874,7 +1926,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
 {
     if (barRect.contains (e.getPosition()) || drawerRect.contains (e.getPosition())) return;   // la barra y el panel no crean ni seleccionan bandas
 
-    dragRangeBand = -1;
+    dragRangeBand = -1; dragSpBand = -1;
     dragBand = -1;
     dragSc = false;
     dragFreqLocked = false;
@@ -1913,6 +1965,17 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
             dragRangeBand = cb; dragRangeY0 = e.position.y;
             dragRange0 = proc.apvts.getRawParameterValue (pid (cb, "range"))->load();
             proc.apvts.getParameter (pid (cb, "range"))->beginChangeGesture();
+            grabKeyboardFocus(); repaint();
+            return;
+        }
+        float wsp = 1.f;
+        const int sbnd = findSpCurve (e.position, wsp);
+        if (sbnd >= 0)
+        {   // borde de la sombra del SP: arrastrar arriba/abajo cambia su rango (como en la dinamica)
+            multiSel = 0; selectBand (sbnd);
+            dragSpBand = sbnd; dragSpY0 = e.position.y; dragSpW = juce::jmax (0.25f, wsp);
+            dragSpDepth0 = proc.apvts.getRawParameterValue (pid (sbnd, "spdepth"))->load();
+            proc.apvts.getParameter (pid (sbnd, "spdepth"))->beginChangeGesture();
             grabKeyboardFocus(); repaint();
             return;
         }
@@ -2000,6 +2063,14 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         repaint (displayArea().toNearestInt().expanded (4));
         return;
     }
+    if (dragSpBand >= 0)
+    {
+        const float dDb = (yToDb (e.position.y) - yToDb (dragSpY0)) / dragSpW;
+        const float r = juce::jlimit (-24.f, 24.f, std::round ((dragSpDepth0 + dDb) * 10.f) / 10.f);
+        setParam (pid (dragSpBand, "spdepth"), std::abs (r) < 0.05f ? 0.f : r);
+        repaint (displayArea().toNearestInt().expanded (4));
+        return;
+    }
     if (dragRangeBand >= 0)
     {
         const float dDb = yToDb (e.position.y) - yToDb (dragRangeY0);
@@ -2054,6 +2125,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
 void TitQEditor::mouseUp (const juce::MouseEvent& e)
 {
     dragFreqLocked = false;
+    if (dragSpBand >= 0) { proc.apvts.getParameter (pid (dragSpBand, "spdepth"))->endChangeGesture(); dragSpBand = -1; repaint(); return; }
     if (dragRangeBand >= 0) { proc.apvts.getParameter (pid (dragRangeBand, "range"))->endChangeGesture(); dragRangeBand = -1; repaint(); return; }
     if (marqueeActive)
     {
@@ -2431,6 +2503,20 @@ void TitQEditor::paint (juce::Graphics& g)
         g.fillPath (sh);
         g.setColour (spColour.withAlpha (0.55f));
         g.strokePath (edge, juce::PathStrokeType (1.f * s));
+        {   // asa del borde (se agarra y se arrastra): aro en la frecuencia de la banda
+            const float xh = freqToX ((float) sb.freq);
+            const int ih = juce::jlimit (0, steps, juce::roundToInt ((xh - disp.getX()) / disp.getWidth() * (float) steps));
+            const double wh = titq::SpectralEngine::zoneWeight (sb, sb.freq);
+            const float yh = dbToY ((float) (magGhost[(size_t) b][(size_t) ih] + sb.depthDb * wh));
+            g.setColour (spColour.withAlpha (b == selected ? 0.95f : 0.55f));
+            g.drawEllipse (xh - 5.f * s, yh - 5.f * s, 10.f * s, 10.f * s, 1.4f * s);
+            if (dragSpBand == b)
+            {
+                g.setFont (juce::Font (juce::FontOptions (12.f * s, juce::Font::bold)));
+                g.setColour (juce::Colours::white);
+                g.drawText (juce::String (sb.depthDb > 0.0 ? "+" : "") + juce::String (sb.depthDb, 1) + " dB", (int) (xh + 10.f * s), (int) (yh - 8.f * s), (int) (90.f * s), (int) (16.f * s), juce::Justification::centredLeft);
+            }
+        }
     }
     if (anyDyn)
     {

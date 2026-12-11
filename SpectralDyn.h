@@ -19,6 +19,8 @@ struct SpBand
     double lo = 20.0, hi = 21000.0;                 // rango en Hz dentro del que puede actuar
     double thrDb = 0.0;          // umbral absoluto en dB (en dB); 0 = automático (relativo al entorno espectral)
     double depthDb = -6.0, ratio = 4.0, kneeDb = 6.0, attMs = 20.0, relMs = 200.0, density = 0.5;
+    bool   autoThr = false;      // boton A del umbral: umbral automatico relativo al entorno espectral
+    bool   autoRel = false;      // boton A del release: release automatico segun cuanto dura la reduccion
     bool   tilt = true;          // inclinacion espectral de 3 dB/oct sobre la señal que dispara (los agudos disparan algo mas)
     bool   expand = false;       // false = comprime (actua por encima del umbral), true = expande (actua por debajo)
     bool   useExt = false;       // el detector escucha la entrada de sidechain externa
@@ -59,6 +61,7 @@ public:
         }
         wp = 0; sinceFrame = 0; outRead = 0; outFill = kHop;   // la cola arranca con kHop ceros: con los fotogramas que empiezan en kHop la latencia total es kN
         for (auto& s : smooth) s.assign (kBins, 0.f);
+        sustain.fill (0.0);
         for (auto& v : pubDb) v.store (0.f, std::memory_order_relaxed);
     }
 
@@ -94,6 +97,7 @@ private:
     std::array<std::atomic<float>, kBins> pubDb {};   // reduccion total del ultimo fotograma (para dibujarla)
     int wp = 0, sinceFrame = 0, outRead = 0, outFill = 0;
     std::array<std::vector<float>, kMaxBands> smooth;   // reducción (dB, <= 0) suavizada en el tiempo, por banda y por bin
+    std::array<double, kMaxBands> sustain {};   // reduccion sostenida por banda (0..1) para el release automatico
     const std::array<SpBand, kMaxBands>* cfg = nullptr;
 
     // ---- FFT compleja radix-2 (kN puntos) ----
@@ -192,8 +196,9 @@ private:
                 const bool ext = b.useExt && haveExt;
                 const auto& Ls = ext ? Le : L; const auto& cs = ext ? cumE : cum;
                 const int m = (int) std::lround ((1.0 - std::clamp (b.density, 0.0, 1.0)) * 6.0);   // densidad baja = zonas anchas (nivel suavizado entre bins)
-                const double ca = std::exp (-hopSec / std::max (0.001, b.attMs * 0.001)), cr = std::exp (-hopSec / std::max (0.001, b.relMs * 0.001));
-                const bool autoThr = b.thrDb > -0.05;
+                const double ca = std::exp (-hopSec / std::max (0.001, b.attMs * 0.001));
+                const double cr = std::exp (-hopSec / (b.autoRel ? 0.04 + 0.5 * sustain[(size_t) bi] : std::max (0.001, b.relMs * 0.001)));
+                const bool autoThr = b.autoThr || b.thrDb > -0.05;
                 const double slope = b.expand ? std::max (0.0, b.ratio - 1.0) : 1.0 - 1.0 / std::max (1.0, b.ratio), knee = std::max (0.0, b.kneeDb);
 
                 // sidechain libre: un único nivel (dB) de la banda scFreq/scQ para todo el fotograma
@@ -248,13 +253,16 @@ private:
                     }
                     tg = d;
                 }
+                double peakRed = 0.0;
                 for (int k = 1; k < kBins; ++k)
                 {
                     const double cur = sm[(size_t) k];
                     const double c = std::abs (tg[(size_t) k]) > std::abs (cur) ? ca : cr;      // más efecto = ataque; menos = release
                     sm[(size_t) k] = (float) (c * cur + (1.0 - c) * tg[(size_t) k]);
                     gdb[(size_t) k] += sm[(size_t) k];
+                    peakRed = std::max (peakRed, (double) std::abs (sm[(size_t) k]));
                 }
+                sustain[(size_t) bi] += (std::clamp (peakRed / std::max (0.5, (double) std::abs (b.depthDb)), 0.0, 1.0) - sustain[(size_t) bi]) * (1.0 - std::exp (-hopSec / 0.6));   // reduccion sostenida (para el release automatico)
             }
         }
         else

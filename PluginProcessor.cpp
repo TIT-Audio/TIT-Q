@@ -21,7 +21,7 @@ TitQProcessor::TitQProcessor()
         p.solo = get ("solo");   p.dyn = get ("dyn");     p.dyndir = get ("dyndir"); p.range = get ("range");
         p.thr = get ("thr");     p.ratio = get ("ratio");
         p.attack = get ("attack"); p.release = get ("release"); p.knee = get ("knee");
-        p.scsrc = get ("scsrc"); p.scfree = get ("scfree"); p.scfreq = get ("scfreq"); p.scq = get ("scq"); p.chmode = get ("chmode");
+        p.scsrc = get ("scsrc"); p.scfree = get ("scfree"); p.scfreq = get ("scfreq"); p.scq = get ("scq"); p.chmode = get ("chmode"); p.autorel = get ("autorel"); p.spautothr = get ("spautothr"); p.spautorel = get ("spautorel");
         p.sp = get ("sp"); p.spthr = get ("spthr"); p.spdepth = get ("spdepth"); p.spratio = get ("spratio"); p.spknee = get ("spknee");
         p.spatt = get ("spatt"); p.sprel = get ("sprel"); p.spdens = get ("spdens"); p.splo = get ("splo"); p.sphi = get ("sphi");
         p.spdir = get ("spdir"); p.spsrc = get ("spsrc"); p.spscfree = get ("spscfree"); p.spscfreq = get ("spscfreq"); p.spscq = get ("spscq"); p.sptilt = get ("sptilt");
@@ -217,13 +217,16 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
             }
 
             const double aT = std::max (0.1, (double) p.attack->load()) * 0.001;
-            const double rT = std::max (1.0, (double) p.release->load()) * 0.001;
+            // release automatico (A): depende del programa; corto con transitorios y largo (hasta ~0,5 s) cuando la reduccion se sostiene
+            const bool autoRel = p.autorel->load() > 0.5f;
+            const double rT = autoRel ? 0.04 + 0.5 * (double) rt.slowAmt : std::max (1.0, (double) p.release->load()) * 0.001;
             const double coef = std::exp (-chunkSec / (target > rt.amount ? aT : rT));
             rt.amount = (float) (coef * rt.amount + (1.0 - coef) * target);
+            rt.slowAmt += (rt.amount - rt.slowAmt) * (float) (1.0 - std::exp (-chunkSec / 0.6));
         }
         else
         {
-            rt.amount = 0.f;
+            rt.amount = 0.f; rt.slowAmt = 0.f;
             rt.ms = 0.0;
         }
 
@@ -349,6 +352,7 @@ titq::SpBand TitQProcessor::readSpBand (int b) const
     if (type == LowShelf || type == HighShelf || type == TiltShelf || type == TiltFlat || isSltitShelf (type) || isApShelf (type) || type == TITSKY || isBoobtec (type)) s.q = 0.5;
     s.lo = 20.0; s.hi = 20000.0;   // la zona del SP la marca solo la Q de la curva (los parametros splo/sphi ya no se usan)
     s.thrDb = p.spthr->load(); s.depthDb = p.spdepth->load(); s.ratio = p.spratio->load(); s.kneeDb = p.spknee->load();
+    s.autoThr = p.spautothr->load() > 0.5f; s.autoRel = p.spautorel->load() > 0.5f;
     s.attMs = p.spatt->load(); s.relMs = p.sprel->load(); s.density = p.spdens->load() * 0.01;
     s.expand = p.spdir->load() > 0.5f; s.useExt = p.spsrc->load() > 0.5f; s.scFree = p.spscfree->load() > 0.5f;
     s.scFreq = p.spscfreq->load(); s.scQ = p.spscq->load(); s.tilt = p.sptilt->load() > 0.5f;
