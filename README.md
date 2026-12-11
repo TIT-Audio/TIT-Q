@@ -43,3 +43,8 @@ All trademarks belong to their owners; TIT Q is not affiliated with or endorsed 
 
 ## Resumen en español
 TIT Q es un ecualizador gratuito de 10 bandas (VST3 y AU) con dinámica por banda, sidechain, bandas de carácter medidas (SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC) y fase **mínima, lineal o mixta**. Se empieza sin bandas: un clic en la gráfica crea una. Licencia AGPLv3.
+
+## BOOBTEC (Low / High)
+BOOBTEC is a submenu in the curve list with two bands:
+- **Low**: the bass band (20/30/60/100 Hz steps, BOOB and ATTIT), measured against the reference unit.
+- **High**: the treble band (3, 4, 5, 8, 10, 12 and 16 kHz, Boost, Atten, Bandwidth and an Atten Sel of 5/10/20 kHz). **Provisional model**: its curves have not been measured against the reference unit yet.

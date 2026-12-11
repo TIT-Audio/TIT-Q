@@ -187,7 +187,7 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
                 gr = (1.0 - 1.0 / ratio) * over;
 
             // la banda llega a su Range completo cuando la reducción alcanza |Range| dB
-            const double span = (s.type == BOOBTEC) ? std::max (s.boost, s.atten) * kBoobtecDbPerStep
+            const double span = isBoobtec (s.type) ? std::max (s.boost, s.atten) * kBoobtecDbPerStep
                                                    : std::abs (rangeDb);
             const double target = span > 0.01 ? juce::jlimit (0.0, 1.0, gr / span) : 0.0;
 

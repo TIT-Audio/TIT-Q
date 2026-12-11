@@ -54,8 +54,8 @@ private:
         std::unique_ptr<SliderAtt> att;
     };
 
-    bool boobStepped = false;              // el mando de frecuencia esta en modo BOOBTEC (4 pasos 20/30/60/100)
-    void setBoobtecFreqKnob (bool on);
+    int  boobStepped = 0;     // 0 = no; 1 = BOOBTEC Low (4 pasos); 2 = BOOBTEC High (7 pasos)              // el mando de frecuencia esta en modo BOOBTEC (4 pasos 20/30/60/100)
+    void setBoobtecFreqKnob (int mode);
     void timerCallback() override;
     void selectBand (int b);
     void updateEnabledStates();

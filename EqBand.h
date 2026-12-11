@@ -8,10 +8,11 @@ namespace titq
 enum BandType
 {
     Bell = 0, LowShelf, HighShelf, LowCut, HighCut, TiltShelf, TiltFlat,
-    SLTIT, BOOBTEC, TITSKY, TIT250, APTIT, Notch, BandPass, AllPass, NumBandTypes
+    SLTIT, BOOBTEC, TITSKY, TIT250, APTIT, Notch, BandPass, AllPass, BOOBTECHigh, NumBandTypes
 };
 
 // curvas que no tienen ganancia (no se pueden hacer dinamicas ni se arrastran en vertical): cortes, notch, band pass y all pass
+inline bool isBoobtec (int t) noexcept { return t == BOOBTEC || t == BOOBTECHigh; }
 inline bool typeHasNoGain (int t) { return t == LowCut || t == HighCut || t == Notch || t == BandPass || t == AllPass; }
 
 // ---- Constantes de las emulaciones (ajustables) ----
@@ -47,6 +48,17 @@ inline void titSkyShape (double gainDb, double& fMul, double& q) noexcept
 constexpr double kBoobtecDbPerStep    = 1.66;  // mando BOOB 0..10 -> 0..16.6 dB
 constexpr double kBoobtecAttDbPerStep = 2.04;  // mando ATTIT 0..10 -> 0..-20.4 dB
 constexpr double kBoobtecBoostQ = 0.445, kBoobtecAttQ = 0.43, kBoobtecBellQ = 0.73;
+// BOOBTEC High (banda de agudos): MODELO PROVISIONAL, aun sin medir contra el original.
+constexpr double kBoobHighSteps[7] = { 3000.0, 4000.0, 5000.0, 8000.0, 10000.0, 12000.0, 16000.0 };
+constexpr double kBoobHighAttSteps[3] = { 5000.0, 10000.0, 20000.0 };
+constexpr double kBoobHighDbPerStep = 1.6, kBoobHighAttDbPerStep = 2.0;
+inline double boobHighSnap (double f) noexcept
+{
+    double best = kBoobHighSteps[0];
+    for (double v : kBoobHighSteps) if (std::abs (std::log (f / v)) < std::abs (std::log (f / best))) best = v;
+    return best;
+}
+inline int boobHighAttIndex (double slopeParam) noexcept { return std::clamp ((int) std::lround (slopeParam / 48.0), 0, 2); }
 constexpr double kBoobtecFreqExp = 1.4;        // la frecuencia del shelf sube como 10^(exp*(dB de menos)/40)
 
 struct BandSettings
@@ -78,7 +90,7 @@ inline double applyDynamics (const BandSettings& s, bool dynOn, double rangeDb, 
 {
     out = s;
     if (! dynOn) return 1.0;
-    if (s.type == BOOBTEC) return amount;
+    if (isBoobtec (s.type)) return amount;
     out.gain = s.gain + (float) (rangeDb * amount);
     return 1.0;
 }
@@ -302,6 +314,16 @@ public:
                         add (Biquad::peak (fs, std::clamp (fb, 5.0, nyq), kBoobtecBellQ, bell10 * std::pow (an, 0.5) * w));
                     }
                 }
+                break;
+            }
+            case BOOBTECHigh:
+            {
+                const double bn = std::clamp ((double) s.boost * dyn / 10.0, 0.0, 1.0);
+                const double an = std::clamp ((double) s.atten * dyn / 10.0, 0.0, 1.0);
+                if (bn > 0.0)
+                    add (Biquad::peak (fs, std::clamp (boobHighSnap (f), 20.0, nyq), std::clamp (q, 0.3, 3.0), bn * 10.0 * kBoobHighDbPerStep));
+                if (an > 0.0)
+                    add (Biquad::highShelf (fs, std::clamp (kBoobHighAttSteps[boobHighAttIndex (s.slope)], 20.0, nyq), 0.5, -an * 10.0 * kBoobHighAttDbPerStep));
                 break;
             }
             default: break;

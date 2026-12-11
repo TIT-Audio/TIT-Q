@@ -645,7 +645,9 @@ void TitQEditor::selectBand (int b)
     {   // al cambiar de banda se restaura el mando; el temporizador lo vuelve a poner en pasos si la banda es BOOBTEC
         auto& fk = knobs[kFreq].s;
         fk.onValueChange = nullptr; fk.textFromValueFunction = nullptr; fk.valueFromTextFunction = nullptr;
-        boobStepped = false;
+        auto& sk = knobs[kSlope].s;
+        sk.onValueChange = nullptr; sk.textFromValueFunction = nullptr; sk.valueFromTextFunction = nullptr;
+        boobStepped = 0;
     }
     for (int i = 0; i < kNumKnobs; ++i)
     {
@@ -671,10 +673,14 @@ void TitQEditor::showTypeMenu()
     const int cur = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
     juce::PopupMenu m;
     static const int standard[] = { Bell, LowShelf, LowCut, HighShelf, HighCut, Notch, BandPass, TiltShelf, TiltFlat, AllPass };
-    static const int emu[] = { SLTIT, BOOBTEC, TITSKY, TIT250, APTIT };
+    static const int emu[] = { SLTIT, TITSKY, TIT250, APTIT };
     for (int t : standard) m.addItem (t + 1, typeNames()[t], true, t == cur);
     m.addSeparator();
     for (int t : emu) m.addItem (t + 1, typeNames()[t], true, t == cur);
+    juce::PopupMenu boob;
+    boob.addItem (BOOBTEC + 1, "Low", true, cur == BOOBTEC);
+    boob.addItem (BOOBTECHigh + 1, "High", true, cur == BOOBTECHigh);
+    m.addSubMenu ("BOOBTEC", boob, true, nullptr, isBoobtec (cur));
     juce::Component::SafePointer<TitQEditor> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&typeBtn), [safe] (int r)
     {
@@ -721,12 +727,17 @@ void TitQEditor::layoutPanel()
     auto vis = [show] (juce::Component& c, bool v) { c.setVisible (show && v); };
     bool k1[kNumKnobs] = {}, k2[kNumKnobs] = {};
     k1[kFreq] = true;
-    k1[kGain]  = ! noGain && type != BOOBTEC;
+    const bool boob = isBoobtec (type), boobHigh = type == BOOBTECHigh;
+    k1[kGain]  = ! noGain && ! boob;
     k1[kQ]     = type == Bell || type == LowShelf || type == HighShelf || type == TiltShelf || type == SLTIT || type == TIT250
-                 || type == Notch || type == BandPass || type == AllPass;
-    k1[kSlope] = type == LowShelf || type == HighShelf || type == LowCut || type == HighCut;
-    k1[kBoost] = k1[kAtten] = type == BOOBTEC;
-    k2[kRange] = dynOn && type != BOOBTEC;
+                 || type == Notch || type == BandPass || type == AllPass || boobHigh;
+    k1[kSlope] = type == LowShelf || type == HighShelf || type == LowCut || type == HighCut || boobHigh;
+    k1[kBoost] = k1[kAtten] = boob;
+    knobs[kQ].l.setText (boobHigh ? tr ("Ancho", "Bandwidth") : "Q", juce::dontSendNotification);
+    knobs[kSlope].l.setText (boobHigh ? "Atten Sel" : "Slope", juce::dontSendNotification);
+    knobs[kBoost].l.setText (boobHigh ? "Boost" : "BOOB", juce::dontSendNotification);
+    knobs[kAtten].l.setText (boobHigh ? "Atten" : "ATTIT", juce::dontSendNotification);
+    k2[kRange] = dynOn && ! boob;
     for (int i : { kThr, kRatio, kAttack, kRelease, kKnee }) k2[i] = dynOn;
     k2[kScFreq] = k2[kScQ] = freeOn;
 
@@ -852,35 +863,65 @@ void TitQEditor::deleteBand (int b)
     updateEnabledStates();
 }
 
-// BOOBTEC: el mando de frecuencia pasa a ser un selector de 4 posiciones (20, 30, 60 y 100 Hz como en el original), de tope a tope.
-// Cada posicion fija la frecuencia real medida (25, 45, 89.18 y 136.94 Hz).
-void TitQEditor::setBoobtecFreqKnob (bool on)
+// BOOBTEC: el mando de frecuencia pasa a ser un selector de pasos, de tope a tope.
+//  Low: 20, 30, 60 y 100 Hz como en el original (frecuencias reales medidas 25, 45, 89.18 y 136.94 Hz).
+//  High: 3, 4, 5, 8, 10, 12 y 16 kHz. (En High, el mando Slope pasa a ser el selector de corte del atten: 5, 10 y 20 kHz.)
+void TitQEditor::setBoobtecFreqKnob (int mode)
 {
-    if (on == boobStepped) return;
-    boobStepped = on;
+    if (mode == boobStepped) return;
+    const bool wasHigh = boobStepped == 2;
+    boobStepped = mode;
     auto& k = knobs[kFreq];
-    static const char* nominal[4] = { "20 Hz", "30 Hz", "60 Hz", "100 Hz" };
-    if (on)
+    auto& sl = knobs[kSlope];
+    if (wasHigh && mode != 2)
+    {   // el mando Slope vuelve a su escala normal
+        sl.s.onValueChange = nullptr; sl.s.textFromValueFunction = nullptr; sl.s.valueFromTextFunction = nullptr;
+        sl.att = std::make_unique<SliderAtt> (proc.apvts, pid (selected, "slope"), sl.s);
+    }
+    if (mode != 0)
     {
+        static const char* nomLow[4]  = { "20 Hz", "30 Hz", "60 Hz", "100 Hz" };
+        static const char* nomHigh[7] = { "3 kHz", "4 kHz", "5 kHz", "8 kHz", "10 kHz", "12 kHz", "16 kHz" };
+        const int n = mode == 2 ? 7 : 4;
         k.att.reset();
         k.s.lo = -1.0; k.s.hi = -1.0;
-        k.s.setNormalisableRange (juce::NormalisableRange<double> (0.0, 3.0, 1.0));
-        k.s.textFromValueFunction = [] (double v) { return juce::String (nominal[juce::jlimit (0, 3, (int) std::lround (v))]); };
-        k.s.valueFromTextFunction = [] (const juce::String& s)
+        k.s.setNormalisableRange (juce::NormalisableRange<double> (0.0, (double) (n - 1), 1.0));
+        k.s.textFromValueFunction = [mode, n] (double v)
         {
-            const double f = s.getDoubleValue(); const double nom[4] = { 20.0, 30.0, 60.0, 100.0 };
-            int idx = 0; for (int i = 1; i < 4; ++i) if (std::abs (f - nom[i]) < std::abs (f - nom[idx])) idx = i;
+            const int i = juce::jlimit (0, n - 1, (int) std::lround (v));
+            return juce::String (mode == 2 ? nomHigh[i] : nomLow[i]);
+        };
+        k.s.valueFromTextFunction = [mode, n] (const juce::String& t)
+        {
+            const double nomL[4] = { 20.0, 30.0, 60.0, 100.0 }, nomH[7] = { 3.0, 4.0, 5.0, 8.0, 10.0, 12.0, 16.0 };
+            double f = t.getDoubleValue();
+            if (mode == 2 && f > 100.0) f /= 1000.0;
+            const double* nom = mode == 2 ? nomH : nomL;
+            int idx = 0; for (int i = 1; i < n; ++i) if (std::abs (f - nom[i]) < std::abs (f - nom[idx])) idx = i;
             return (double) idx;
         };
-        k.s.onValueChange = [this]
+        k.s.onValueChange = [this, mode]
         {
-            const int idx = juce::jlimit (0, 3, (int) std::lround (knobs[kFreq].s.getValue()));
-            setParamGesture (pid (selected, "freq"), (float) kBoobtecSteps[idx]);
+            const int n2 = mode == 2 ? 7 : 4;
+            const int idx = juce::jlimit (0, n2 - 1, (int) std::lround (knobs[kFreq].s.getValue()));
+            setParamGesture (pid (selected, "freq"), (float) (mode == 2 ? kBoobHighSteps[idx] : kBoobtecSteps[idx]));
         };
         const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
-        int idx = 0; for (int i = 1; i < 4; ++i) if (std::abs (fNow - (float) kBoobtecSteps[i]) < std::abs (fNow - (float) kBoobtecSteps[idx])) idx = i;
+        const double* st = mode == 2 ? kBoobHighSteps : kBoobtecSteps;
+        int idx = 0; for (int i = 1; i < n; ++i) if (std::abs (std::log (fNow / (float) st[i])) < std::abs (std::log (fNow / (float) st[idx]))) idx = i;
         k.s.setValue ((double) idx, juce::dontSendNotification);
         k.s.updateText();
+        if (mode == 2)
+        {   // Atten Sel: 3 posiciones (5, 10, 20 kHz) sobre el parametro slope (0, 48, 96)
+            sl.att.reset();
+            sl.s.lo = -1.0; sl.s.hi = -1.0;
+            sl.s.setNormalisableRange (juce::NormalisableRange<double> (0.0, 2.0, 1.0));
+            sl.s.textFromValueFunction = [] (double v) { static const char* t[3] = { "5 kHz", "10 kHz", "20 kHz" }; return juce::String (t[juce::jlimit (0, 2, (int) std::lround (v))]); };
+            sl.s.valueFromTextFunction = [] (const juce::String& t) { const double f = t.getDoubleValue(); return f >= 15.0 ? 2.0 : (f >= 7.0 ? 1.0 : 0.0); };
+            sl.s.onValueChange = [this] { setParamGesture (pid (selected, "slope"), (float) (48 * juce::jlimit (0, 2, (int) std::lround (knobs[kSlope].s.getValue())))); };
+            sl.s.setValue ((double) boobHighAttIndex (proc.apvts.getRawParameterValue (pid (selected, "slope"))->load()), juce::dontSendNotification);
+            sl.s.updateText();
+        }
     }
     else
     {
@@ -901,17 +942,30 @@ void TitQEditor::timerCallback()
             setParamGesture (pid (selected, "freq"), (float) kTitSkyStartHz);
         else if (lastTypeSeen >= 0 && tNow != lastTypeSeen && tNow == BOOBTEC)
             setParamGesture (pid (selected, "freq"), (float) kBoobtecStartHz);
+        else if (lastTypeSeen >= 0 && tNow != lastTypeSeen && tNow == BOOBTECHigh)
+        {
+            setParamGesture (pid (selected, "freq"), 10000.f);
+            setParamGesture (pid (selected, "slope"), 48.f);   // Atten Sel en 10 kHz
+        }
         else if (tNow == BOOBTEC)
-        {   // BOOBTEC solo tiene los 4 pasos fijos de graves
+        {   // BOOBTEC Low solo tiene los 4 pasos fijos de graves
             const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
             const float fSn = (float) boobtecSnap ((double) fNow);
             if (std::abs (fNow - fSn) > 0.001f) setParamGesture (pid (selected, "freq"), fSn);
         }
-        setBoobtecFreqKnob (tNow == BOOBTEC);
-        if (boobStepped)
+        else if (tNow == BOOBTECHigh)
+        {   // BOOBTEC High: los 7 pasos de agudos
+            const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
+            const float fSn = (float) boobHighSnap ((double) fNow);
+            if (std::abs (fNow - fSn) > 0.001f) setParamGesture (pid (selected, "freq"), fSn);
+        }
+        setBoobtecFreqKnob (tNow == BOOBTEC ? 1 : (tNow == BOOBTECHigh ? 2 : 0));
+        if (boobStepped != 0)
         {   // sigue al parametro (automatizacion, presets, clic en la grafica): el mando muestra el paso que corresponde
             const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
-            int idx = 0; for (int i = 1; i < 4; ++i) if (std::abs (fNow - (float) kBoobtecSteps[i]) < std::abs (fNow - (float) kBoobtecSteps[idx])) idx = i;
+            const double* st = boobStepped == 2 ? kBoobHighSteps : kBoobtecSteps;
+            const int n = boobStepped == 2 ? 7 : 4;
+            int idx = 0; for (int i = 1; i < n; ++i) if (std::abs (std::log (fNow / (float) st[i])) < std::abs (std::log (fNow / (float) st[idx]))) idx = i;
             if (! knobs[kFreq].s.isMouseButtonDown() && (int) std::lround (knobs[kFreq].s.getValue()) != idx)
                 knobs[kFreq].s.setValue ((double) idx, juce::dontSendNotification);
         }
@@ -989,13 +1043,14 @@ float TitQEditor::yToDb (float y) const     // el tope de la escala limita el ar
 }
 bool TitQEditor::nodeIsDraggableInGain (int type) const
 {
-    return ! typeHasNoGain (type) && type != BOOBTEC;
+    return ! typeHasNoGain (type) && ! isBoobtec (type);
 }
 juce::Point<float> TitQEditor::nodePosition (int b) const
 {
     const auto s = proc.readBandSettings (b);
     float db = 0.f;
     if (s.type == BOOBTEC)                     db = s.boost * (float) kBoobtecDbPerStep - s.atten * (float) kBoobtecAttDbPerStep;
+    else if (s.type == BOOBTECHigh)           db = s.boost * (float) kBoobHighDbPerStep - s.atten * (float) kBoobHighAttDbPerStep;
     else if (nodeIsDraggableInGain (s.type))  db = s.gain;
     return { freqToX (s.freq), dbToY (db) };
 }
@@ -1172,7 +1227,7 @@ int TitQEditor::createZoneBand (juce::Point<float> pos, int zi)
 
     const int ti = typeNames().indexOf (typeName);
     const bool isCut = (ti == LowCut || ti == HighCut);
-    const float gain = (cfg.gainFromClick && ! isCut && ti != BOOBTEC) ? yToDb (pos.y) : 0.f;
+    const float gain = (cfg.gainFromClick && ! isCut && ! isBoobtec (ti)) ? yToDb (pos.y) : 0.f;
     return createBand (f, gain, typeName, slope);
 }
 
@@ -1379,7 +1434,7 @@ void TitQEditor::paint (juce::Graphics& g)
     {
         if (! isDynActive (b)) continue;
         const auto st = proc.readBandSettings (b);
-        if (st.type == BOOBTEC) continue;
+        if (isBoobtec (st.type)) continue;
         const float amount = proc.dynAmount[(size_t) b].load();
         const float rangeDyn = proc.apvts.getRawParameterValue (pid (b, "range"))->load();
         const auto node = nodePosition (b);
