@@ -90,7 +90,7 @@ private:
     std::vector<std::pair<int, juce::Rectangle<int>>> knobCaps;   // mando -> zona de su rotulo (se dibuja a mano debajo del mando)
     juce::Label valueEd; int editKnob = -1;
     float opPanel = 0.30f, opFill = 1.f, opShadow = 1.f;          // opacidades editables en Ajustes
-    bool panelClosed = false;
+    bool panelClosed = false; int sectionSel = 1;   // seccion abierta del panel: 1 dinamica, 2 SP
     juce::TextButton closeBtn { "x" };
     void timerCallback() override;
     void selectBand (int b);

@@ -666,7 +666,14 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     bandBtn.setTooltip (tr ("Elegir banda (1 a 32)", "Choose band (1 to 32)"));
     addAndMakeVisible (prevBtn); addAndMakeVisible (nextBtn); addAndMakeVisible (bandBtn);
     expandBtn.setToggleState (drawerOpen, juce::dontSendNotification);
-    expandBtn.onClick = [this] { drawerOpen = expandBtn.getToggleState(); updateEnabledStates(); repaint(); };
+    expandBtn.onClick = [this]
+    {   // flecha: abre la seccion de dinamica o de SP a la derecha (si estan las dos, alterna) y la cierra
+        const bool dyn = proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f, sp = proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f;
+        if (! drawerOpen) { drawerOpen = true; sectionSel = dyn ? 1 : 2; }
+        else if (dyn && sp && sectionSel == 1) sectionSel = 2;
+        else drawerOpen = false;
+        expandBtn.setToggleState (drawerOpen, juce::dontSendNotification); updateEnabledStates(); repaint();
+    };
     expandBtn.setTooltip (tr ("Desplegar o plegar la dinámica y el SP de la banda", "Show or hide the band's dynamics and SP"));
     addChildComponent (expandBtn);
     slopeBox.setTooltip (tr ("Pendiente del filtro (dB por octava)", "Filter slope (dB per octave)"));
@@ -1067,7 +1074,7 @@ void TitQEditor::updateEnabledStates()
     {   // el cajon se abre solo al encender Dinamica o SP en la banda activa
         const bool dyn = used && ! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
         const bool sp  = used && ! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f;
-        if (selected == lastBandForDrawer && ((dyn && ! lastDynOn) || (sp && ! lastSpOn))) { drawerOpen = true; expandBtn.setToggleState (true, juce::dontSendNotification); }
+        if (selected == lastBandForDrawer && ((dyn && ! lastDynOn) || (sp && ! lastSpOn))) { drawerOpen = true; sectionSel = (sp && ! lastSpOn) ? 2 : 1; expandBtn.setToggleState (true, juce::dontSendNotification); }
         lastBandForDrawer = selected; lastDynOn = dyn; lastSpOn = sp;
     }
     syncSlopeBox (type);
@@ -1113,7 +1120,9 @@ void TitQEditor::layoutPanel()
     const bool spOn = used && ! noGain && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f;
     const bool spFreeOn = spOn && proc.apvts.getRawParameterValue (pid (selected, "spscfree"))->load() > 0.5f;
     const bool show = used && ! panelClosed;
-    const bool tierDyn = show && drawerOpen && dynOn, tierSp = show && drawerOpen && spOn;
+    // una sola fila abajo: a la derecha de los mandos principales se despliega UNA seccion (dinamica o SP) con la flecha
+    const bool secDyn = show && drawerOpen && dynOn && (sectionSel != 2 || ! spOn);
+    const bool secSp  = show && drawerOpen && spOn && ! secDyn;
     const bool useSlopeBox = (type == Bell || type == LowShelf || type == HighShelf || type == LowCut || type == HighCut);
     panelRect = {}; barRect = {}; drawerRect = {}; barCaptions.clear(); knobCaps.clear();
     deleteBtn.setVisible (false); typeBox.setVisible (false);
@@ -1123,12 +1132,12 @@ void TitQEditor::layoutPanel()
     k1[kGain]  = ! noGain && ! boob;
     k1[kQ]     = type == Bell || type == LowShelf || type == HighShelf || type == TiltShelf || type == SLTIT || type == TIT250
                  || type == Notch || type == BandPass || type == AllPass || boobHigh;
-    k1[kSlope] = boobHigh;                                       // en BOOBTEC High el "Attit Sel" es un mando; la pendiente normal es un menu
+    k1[kSlope] = boobHigh;
     k1[kBoost] = k1[kAtten] = boob;
     k2[kRange] = dynOn && ! boob;
     for (int i : { kThr, kRatio, kAttack, kRelease, kKnee }) k2[i] = dynOn;
     k2[kScFreq] = k2[kScQ] = freeOn;
-    for (int i : { kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens }) k3[i] = spOn;   // la zona (desde/hasta) se ajusta con la Q de la curva
+    for (int i : { kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens }) k3[i] = spOn;
     k3[kSpScFreq] = k3[kSpScQ] = spFreeOn;
 
     for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); knobs[(size_t) i].l.setText (knobCaption (i), juce::dontSendNotification); }
@@ -1141,30 +1150,27 @@ void TitQEditor::layoutPanel()
     if (! show) { valueEd.setVisible (false); return; }
 
     const auto d = displayArea().toNearestInt();
-    // medidas: mandos principales (la ganancia es el mas grande, como en Pro-Q)
     std::vector<int> main; for (int i = 0; i < kNumKnobs; ++i) if (k1[i]) main.push_back (i);
     auto dia = [&] (int i) { return S (i == kGain ? 66 : 56); };
     int knobsW = 0; for (int i : main) knobsW += dia (i) + S (16);
-    const int leftW = S (104), pad = S (14);
-    int nDyn = 0, nSp = 0; for (int i = 0; i < kNumKnobs; ++i) { nDyn += k2[i]; nSp += k3[i]; }
-    const int tierKw = S (64), tierLeft = S (116);
+    const int leftW = S (104), pad = S (14), secLeft = S (112);
+    int nSec = 0; const bool* kSec = secDyn ? k2 : k3;
+    if (secDyn || secSp) for (int i = 0; i < kNumKnobs; ++i) nSec += kSec[i];
+    const int maxW = d.getWidth() - S (16);
     int W = juce::jmax (pad + leftW + S (8) + knobsW + pad, S (440));
-    if (tierDyn) W = juce::jmax (W, pad + tierLeft + S (8) + nDyn * tierKw + pad);
-    if (tierSp)  W = juce::jmax (W, pad + tierLeft + S (8) + nSp * tierKw + pad);
-    const int mainH = S (128), tierH = S (100);
-    const int tiersH = ((tierDyn ? 1 : 0) + (tierSp ? 1 : 0)) * tierH;
-    const int H = mainH + tiersH;
+    int secW = 0;
+    if (nSec > 0) { secW = S (12) + secLeft + S (8) + nSec * S (54); W = juce::jmin (maxW, juce::jmax (W, pad + leftW + S (8) + knobsW + secW + pad)); }
+    const int H = S (128);
     const int px = d.getCentreX() - W / 2, py = d.getBottom() - S (10) - H;
     barRect = { px, py, W, H };
-    if (tiersH > 0) drawerRect = { px, py, W, tiersH };
-    const int my = py + tiersH;
+    const int my = py;
 
     // franja superior: On / Solo / Dyn / SP a la izquierda; banda anterior-siguiente, desplegar y cerrar a la derecha
     const int ty = my + S (6), th = S (20);
     int x = px + pad;
     onBtn.setBounds (x, ty, S (40), th); x += S (44);
     soloBtn.setBounds (x, ty, S (46), th); x += S (50);
-    if (! noGain) { dynBtn.setBounds (x, ty, S (60), th); x += S (64); spBtn.setBounds (x, ty, S (40), th); }
+    if (! noGain) { dynBtn.setBounds (x, ty, S (60), th); x += S (64); spBtn.setBounds (x, ty, S (40), th); x += S (44); }
     int xr = px + W - pad;
     closeBtn.setBounds (xr - S (20), ty, S (20), th); xr -= S (24);
     if (dynOn || spOn) { expandBtn.setBounds (xr - S (24), ty, S (24), th); xr -= S (28); }
@@ -1177,13 +1183,12 @@ void TitQEditor::layoutPanel()
     dynBtn.setVisible (! noGain); spBtn.setVisible (! noGain);
     expandBtn.setVisible (dynOn || spOn);
     slopeBox.setVisible (useSlopeBox);
+    if (secDyn && x + S (200) < xr - S (70)) { scWarn.setBounds (x + S (4), ty, xr - S (70) - x - S (4), th); }
 
-    // columna izquierda: forma de la curva, pendiente y canal
     typeBtn.setBounds (px + pad, my + S (32), leftW, S (26));
     slopeBox.setBounds (px + pad, my + S (62), leftW, S (24));
     chBox.setBounds (px + pad, my + S (92), leftW, S (24));
 
-    // mandos principales
     const int areaH = S (66);
     int kx = px + pad + leftW + S (8);
     for (int i : main)
@@ -1196,37 +1201,34 @@ void TitQEditor::layoutPanel()
         kx += cell;
     }
 
-    // niveles desplegables sobre el panel (dinamica arriba, SP debajo)
-    int yy = py;
-    auto tier = [&] (const bool* flags, int n)
+    // seccion desplegable a la derecha (misma fila): menus a la izquierda y sus mandos
+    if (nSec > 0)
     {
-        const int dm = S (50), kyy = yy + S (10);
-        int tx = px + pad + tierLeft + S (8);
-        const int avail = px + W - pad - tx, w = juce::jmin (tierKw + S (8), avail / juce::jmax (1, n));
-        tx += (avail - w * n) / 2;
-        for (int i = 0; i < kNumKnobs; ++i) if (flags[i])
+        const int sx = kx + S (6);
+        drawerRect = { sx, my + S (30), px + W - pad - sx, H - S (36) };
+        const int cx = sx + S (8);
+        if (secDyn)
         {
-            knobs[(size_t) i].s.setBounds (tx + (w - dm) / 2, kyy, dm, dm);
+            dirBox.setBounds (cx, my + S (32), secLeft, S (24)); scSrcBox.setBounds (cx, my + S (62), secLeft, S (24)); freeBtn.setBounds (cx, my + S (92), secLeft, S (24));
+            for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn }) c->setVisible (true);
+        }
+        else
+        {
+            spDirBox.setBounds (cx, my + S (30), secLeft, S (20)); spSrcBox.setBounds (cx, my + S (52), secLeft, S (20));
+            spFreeBtn.setBounds (cx, my + S (74), secLeft, S (20)); spTiltBtn.setBounds (cx, my + S (96), secLeft, S (20));
+            for (auto* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn }) c->setVisible (true);
+        }
+        const int dm = S (46);
+        int tx = cx + secLeft + S (8);
+        const int avail = px + W - pad - tx, w = juce::jmin (S (62), avail / juce::jmax (1, nSec));
+        for (int i = 0; i < kNumKnobs; ++i) if (kSec[i])
+        {
+            knobs[(size_t) i].s.setBounds (tx + (w - dm) / 2, my + S (30) + (areaH - dm) / 2, dm, dm);
             knobs[(size_t) i].s.setVisible (true);
             knobs[(size_t) i].s.setTooltip (knobs[(size_t) i].l.getText());
-            knobCaps.push_back ({ i, juce::Rectangle<int> (tx, kyy + dm + S (1), w, S (15)) });
+            knobCaps.push_back ({ i, juce::Rectangle<int> (tx, my + S (30) + areaH + S (1), w, S (15)) });
             tx += w;
         }
-    };
-    if (tierDyn)
-    {
-        dirBox.setBounds (px + pad, yy + S (6), tierLeft, S (22)); scSrcBox.setBounds (px + pad, yy + S (30), tierLeft, S (22)); freeBtn.setBounds (px + pad, yy + S (54), tierLeft, S (22));
-        for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn }) c->setVisible (true);
-        scWarn.setBounds (px + pad, yy + S (78), W - 2 * pad, S (18));
-        tier (k2, nDyn);
-        yy += tierH;
-    }
-    if (tierSp)
-    {
-        spDirBox.setBounds (px + pad, yy + S (4), tierLeft, S (22)); spSrcBox.setBounds (px + pad, yy + S (27), tierLeft, S (22));
-        spFreeBtn.setBounds (px + pad, yy + S (50), tierLeft, S (22)); spTiltBtn.setBounds (px + pad, yy + S (73), tierLeft, S (22));
-        for (auto* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn }) c->setVisible (true);
-        tier (k3, nSp);
     }
     valueEd.toFront (false);
 }
@@ -2510,9 +2512,7 @@ void TitQEditor::paint (juce::Graphics& g)
         if (! drawerRect.isEmpty())
         {
             g.setColour (kPink.withAlpha (0.30f));
-            g.drawHorizontalLine (drawerRect.getBottom(), pr.getX() + 12.f * s, pr.getRight() - 12.f * s);
-            const bool both = drawerRect.getHeight() > juce::roundToInt (150.0 * s);
-            if (both) g.drawHorizontalLine (drawerRect.getY() + drawerRect.getHeight() / 2, pr.getX() + 12.f * s, pr.getRight() - 12.f * s);
+            g.drawVerticalLine (drawerRect.getX(), (float) drawerRect.getY(), (float) drawerRect.getBottom());
         }
         g.setFont (juce::Font (juce::FontOptions (10.f * s, juce::Font::bold)));
         for (const auto& kc : knobCaps)
@@ -2596,7 +2596,7 @@ void TitQEditor::resized()
         widthLbl.setBounds (x0, y, S (46), h);            widthSlider.setBounds (x0 + S (48), y, S (170), h);
         laLbl.setBounds (x0 + S (236), y, S (46), h);     laSlider.setBounds (x0 + S (284), y, S (170), h);
     }
-    { const auto d = displayArea(); meterBtn.setBounds ((int) d.getRight() - S (24), (int) d.getBottom() + S (8), S (22), S (18)); }
+    { const auto d = displayArea(); meterBtn.setBounds ((int) d.getRight() + S (4), (int) d.getCentreY() - S (9), S (22), S (18)); }
     { const auto d = displayArea(); specModeBtn.setBounds ((int) d.getX() + S (10), (int) d.getY() + S (10), S (48), S (22)); }
     eqPresetBox.setBounds (S (664), S (12), S (136), S (26));
     eqSaveBtn.setBounds   (S (804), S (12), S (58),  S (26));

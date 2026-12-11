@@ -130,10 +130,14 @@ public:
         const double oct = std::log2 (std::max (f, 1.0) / std::max (b.freq, 1.0));
         const double bw = std::max (0.15, 2.0 * std::asinh (1.0 / (2.0 * std::max (0.1, b.q))) / std::log (2.0));   // ancho en octavas
         double x;
-        if (b.shape == 1)      x = oct <= 0.0 ? 0.0 : oct / (bw * 0.5 + 0.5);
-        else if (b.shape == 2) x = oct >= 0.0 ? 0.0 : -oct / (bw * 0.5 + 0.5);
-        else                   x = std::abs (oct) / (bw * 0.5);
-        const double w = 1.0 / (1.0 + std::pow (x, 4.0));
+        double w;
+        if (b.shape == 1 || b.shape == 2)   // shelf: escalon suave centrado en la frecuencia (como la curva real del shelf, mitad de efecto en la esquina)
+            w = 1.0 / (1.0 + std::exp ((b.shape == 1 ? 2.75 : -2.75) * oct));
+        else
+        {
+            x = std::abs (oct) / (bw * 0.5);
+            w = 1.0 / (1.0 + std::pow (x, 4.0));
+        }
         // bordes del rango con 1/3 de octava de transición
         double edge = 1.0;
         const double eo = 1.0 / 3.0;
