@@ -1,13 +1,15 @@
 # TIT Q
 
-**Free 10-band equaliser (VST3 for Windows and macOS, AU for macOS)** with per-band dynamics, sidechain, character bands and **minimum, linear or mixed phase**. No registration, no ads, no limits.
+**Free 15-band equaliser (VST3 for Windows and macOS, AU for macOS)** with dynamic bands, spectral dynamics (SP), measured analogue-style character curves, sidechain (internal, external or free band) and **minimum, linear or mixed phase**. No registration, no ads, no limits.
 
 ![TIT Q with EQ curve and live spectrum](docs/tit-q.jpg)
 
 ## Features
-- Up to 15 bands (created one by one with a click; band picker "Band: N" with arrows and a 3-column list): bell, low/high shelf, low/high cut (continuous slopes from 6 dB/oct up), tilt shelf, notch, band pass, all pass, and character bands: **SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC**. The character bands follow curves measured on reference equalisers (frequency, Q and gain interaction).
+- Up to 15 bands (created one by one with a click; band picker "Band: N" with arrows and a 3-column list): bell, low/high shelf, low/high cut (continuous slopes from 6 dB/oct up), tilt shelf, notch, band pass, all pass, and character bands: **SL TIT** (bell, high-pass, low-pass, low and high shelf), **AP TIT** (bell, low and high shelf), **BOOBTEC** (low and high), **TIT 250** and **TIT SKY**. Shelves and cuts of the character bands are free in frequency, interpolated between measured points. The character bands follow curves measured on reference equalisers (frequency, Q and gain interaction).
 - Band panel: click on the graph to create a band; the panel at the bottom has the curve menu (Bell, Low Shelf, Low Cut, High Shelf, High Cut, Notch, Band Pass, Tilt Shelf, Flat Tilt, All Pass and the character curves). It only shows the knobs that the chosen curve uses; the dynamics knobs appear when Dynamic is on.
-- **Dynamic bands**: each band can compress or expand by level, with its own detector, attack and release, and an internal or external sidechain.
+- **Dynamic bands**: each band can compress or expand by level, with its own detector, threshold, ratio, knee, attack, release, an internal or external sidechain and an optional free detection band. A transparent coloured shadow shows the dynamic range of each band (colours editable per band or by frequency range).
+- **SP spectral dynamics**: reduces or boosts only the frequencies of a band that cross the threshold (Auto or absolute threshold, range, density, spectral tilt, From/To range, compress or expand, own sidechain and own shadow).
+- Display: dB scale from ±3 to ±30 (fixed or growing while you drag), FFT or RTA analyser; startup scale and analyser are set in Settings.
 - Stereo, Mid/Side or L/R processing, solo per band, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
 - Clean start: no bands. One click on an empty part of the graph creates a band in the first free slot; double-click switches it on or off. A click at the very low end creates a high-pass; at the high end, a low-pass.
 - Presets (`.json`), with a default preset, and a Settings button for click actions.
@@ -22,8 +24,9 @@
 ## Character bands
 - **TIT 250**: bell with adjustable Q from 0.393 (wide) to 2.121 (narrow).
 - **TIT SKY**: 12 dB/oct high shelf whose frequency and Q follow measured curves as the gain increases (up to 10.14 dB).
-- **BOOBTEC**: low-shelf type with a four-position frequency selector (20 / 30 / 60 / 100), boost (BOOB) and attenuation (ATTIT) controls.
-- **AP TIT**: bell with automatic Q that depends on the gain.
+- **BOOBTEC**: Low = low-shelf type with a four-position frequency selector (20 / 30 / 60 / 100); High = treble band with seven frequencies, bandwidth and attenuation selector. Boost (BOOB) and attenuation (ATTIT) controls; dragging the node up/down moves BOOB.
+- **AP TIT**: bell with automatic Q that depends on the gain, plus low and high shelves whose corner follows the selected frequency and the gain.
+- **SL TIT**: bell, 18 dB/oct high-pass, 12 dB/oct low-pass and two shelves.
 
 ## Engine
 Coefficients are interpolated sample by sample (no zipper noise), bells and shelves near Nyquist are designed against the analogue prototype so oversampling is not needed, and the fifteen bands are chained in 64-bit.
