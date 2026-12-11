@@ -91,7 +91,7 @@ public:
         label (lblGrowMs, tr ("Velocidad de la escala al arrastrar: ms en el borde por paso (más = más lenta)", "Scale speed when dragging: ms at the edge per step (more = slower)"));
         growMsSl.setSliderStyle (juce::Slider::LinearHorizontal); growMsSl.setRange (100.0, 3000.0, 50.0); growMsSl.setTextValueSuffix (" ms");
         growMsSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 20);
-        growMsSl.setValue (TitQProcessor::settingInt ("dbGrowMs", 450), juce::dontSendNotification);
+        growMsSl.setValue (TitQProcessor::settingInt ("dbGrowMs", 600), juce::dontSendNotification);
         growMsSl.onValueChange = [this] { TitQProcessor::setSettingInt ("dbGrowMs", (int) growMsSl.getValue()); };
         addAndMakeVisible (growMsSl);
         opSlider (opPanel,  lblOpPanel,  tr ("Opacidad del fondo del panel de la banda (por defecto 30 %)", "Band panel background opacity (default 30 %)"), "opPanel", 30, 100);
@@ -1301,7 +1301,7 @@ float TitQEditor::fMaxView() const
 void TitQEditor::reloadColours()
 {
     shrinkOn = TitQProcessor::settingInt ("dbShrink", 1) == 1;
-    growMs   = juce::jlimit (100, 5000, TitQProcessor::settingInt ("dbGrowMs", 450));
+    growMs   = juce::jlimit (100, 5000, TitQProcessor::settingInt ("dbGrowMs", 600));
     opPanel  = juce::jlimit (0, 100, TitQProcessor::settingInt ("opPanel", 30)) / 100.f;
     opFill   = juce::jlimit (0, 200, TitQProcessor::settingInt ("opFill", 100)) / 100.f;
     opShadow = juce::jlimit (0, 200, TitQProcessor::settingInt ("opShadow", 100)) / 100.f;
