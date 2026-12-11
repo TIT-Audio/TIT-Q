@@ -44,6 +44,11 @@ target_compile_definitions(TITQ PUBLIC
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 
+# MSVC: el editor es un archivo grande; /bigobj evita el error C1128 (demasiadas secciones en el .obj). Tambien /utf-8 por los textos con acentos.
+if(MSVC)
+    target_compile_options(TITQ PRIVATE /bigobj /utf-8)
+endif()
+
 target_link_libraries(TITQ
     PRIVATE
         TITQAssets
