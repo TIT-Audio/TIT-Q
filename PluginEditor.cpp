@@ -1291,6 +1291,16 @@ float TitQEditor::dbRange() const
 {
     return (float) gScale;   // ±3 ... ±30 (por defecto ±12; el valor de arranque se elige en Settings)
 }
+void TitQEditor::edgeGrow (bool atEdge)
+{
+    if (! atEdge || TitQProcessor::settingInt ("dbGrow", 1) != 1) { edgeSince = 0; return; }
+    const auto now = juce::Time::getMillisecondCounter();
+    if (edgeSince == 0) { edgeSince = now; return; }
+    if (now - edgeSince < 650) return;               // hay que mantenerse en el borde: un paso cada 0,65 s
+    edgeSince = now;
+    growScaleTo (dbRange() + 0.5);
+}
+
 void TitQEditor::growScaleTo (double db)
 {
     static const double steps[] = { 3, 6, 12, 18, 24, 30 };
@@ -1545,6 +1555,9 @@ void TitQEditor::timerCallback()
     }
 
     if (! meterOn && specTick && ! spLinePre.isEmpty()) { spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); }
+    if (dragBand >= 0 && nodeIsDraggableInGain ((int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load())))
+        edgeGrow (std::abs (proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load()) >= dbRange() - 0.05f);
+    else if (dragBand < 0 && dragRangeBand < 0) edgeSince = 0;
     if ((tick % 60) == 0) reloadColours();   // recoge los cambios de colores hechos en Settings
     updateEnabledStates();
     if (specTick || curveDirty || isMouseButtonDownAnywhere())
@@ -1984,7 +1997,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         if (TitQProcessor::settingInt ("dbGrow", 1) == 1)
         {
             const float g = proc.apvts.getRawParameterValue (pid (dragRangeBand, "gain"))->load();
-            if (std::abs (g + r) >= dbRange() - 0.05f) growScaleTo (dbRange() + 0.5);
+            edgeGrow (std::abs (g + r) >= dbRange() - 0.05f);
         }
         repaint (displayArea().toNearestInt().expanded (4));
         return;
@@ -2005,7 +2018,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
     {
         const float g = yToDb (e.position.y);
         setParam (pid (dragBand, "gain"), g);
-        if (TitQProcessor::settingInt ("dbGrow", 1) == 1 && std::abs (g) >= dbRange() - 0.05f) growScaleTo (dbRange() + 0.5);
+        edgeGrow (std::abs (g) >= dbRange() - 0.05f);
     }
     else if (isBoobtec (type))   // BOOBTEC: arriba/abajo = control Boost (BOOB), 0..10; 1/4 de la altura del grafico = recorrido completo
         setParam (pid (dragBand, "boost"), juce::jlimit (0.f, 10.f, dragBoost0 + (dragStartY - e.position.y) / (displayArea().getHeight() * 0.25f) * 10.f));

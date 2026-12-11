@@ -85,6 +85,8 @@ private:
     int  boobStepped = 0;     // 0 = no; 1 = BOOBTEC Low (4 pasos); 2 = BOOBTEC High (7 pasos)              // el mando de frecuencia esta en modo BOOBTEC (4 pasos 20/30/60/100)
     void setBoobtecFreqKnob (int mode);
     void showValueEditor (int k);
+    void edgeGrow (bool atEdge);          // la escala de dB sube un paso solo si se mantiene el arrastre en el borde un rato (como Pro-Q, sin disparar)
+    juce::uint32 edgeSince = 0;
     std::vector<std::pair<int, juce::Rectangle<int>>> knobCaps;   // mando -> zona de su rotulo (se dibuja a mano debajo del mando)
     juce::Label valueEd; int editKnob = -1;
     float opPanel = 0.30f, opFill = 1.f, opShadow = 1.f;          // opacidades editables en Ajustes
