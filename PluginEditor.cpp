@@ -628,7 +628,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     {
         auto& k = knobs[(size_t) i];
         k.s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        if (i <= kAtten) k.s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 62, 24);   // barra de la banda: mando pequeño con el valor al lado
+        if (i <= kAtten) k.s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);   // barra de la banda: mando pequeño con el valor al lado
         else             k.s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 84, 16);   // cajon: mandos con el valor debajo
         addAndMakeVisible (k.s);
         k.l.setText (kKnobNames[i], juce::dontSendNotification);
@@ -845,17 +845,7 @@ void TitQEditor::showBandMenu()
                      [safe] (int r) { if (safe != nullptr && r > 0) safe->selectBand (r - 1); });
 }
 
-double TitQEditor::desiredLogicalHeight() const
-{
-    const bool used = isBandUsed (selected);
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
-    const bool noGain = typeHasNoGain (type);
-    const bool dynOn = used && ! noGain && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
-    const bool spOn  = used && ! noGain && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f;
-    if (! used || ! drawerOpen || (! dynOn && ! spOn)) return 614.0;
-    const int rows = (dynOn ? 1 : 0) + (spOn ? 1 : 0);
-    return 614.0 + 2.0 + 8.0 + rows * 126.0 + (rows == 2 ? 6.0 : 0.0) + 4.0 + 8.0;
-}
+double TitQEditor::desiredLogicalHeight() const { return 614.0; }   // el cajon va dentro de la grafica: la ventana no cambia de alto
 
 void TitQEditor::applyWindowHeight()
 {   // la ventana crece hacia abajo al desplegar el cajon (como Pro-Q) para que nada tape la grafica
@@ -1070,31 +1060,31 @@ void TitQEditor::layoutPanel()
     if (! bar) { barRect = {}; }
     else
     {
-        barRect = juce::Rectangle<int> (d.getX(), d.getBottom() + S (6), d.getWidth(), S (38));
+        barRect = juce::Rectangle<int> (d.getX() + S (6), d.getBottom() - S (54), d.getWidth() - S (12), S (48));   // dentro de la grafica, abajo (como Pro-Q)
         int x = barRect.getX() + S (6);
-        const int y = barRect.getY() + S (11), h = S (24);
+        const int y = barRect.getY() + S (12), h = S (34);
         auto put = [&] (juce::Component& c, int w, const juce::String& cap)
         {
             c.setBounds (x, y, S (w), h);
             if (cap.isNotEmpty()) barCaptions.push_back ({ juce::Rectangle<int> (x + S (2), barRect.getY() + S (1), S (w), S (10)), cap });
             x += S (w) + S (5);
         };
-        put (typeBtn, 104, tr ("Curva", "Shape"));
-        put (knobs[kFreq].s, 118, tr ("Frecuencia", "Frequency"));
-        if (k1[kGain])  put (knobs[kGain].s, 104, tr ("Ganancia", "Gain"));
-        if (k1[kQ])     put (knobs[kQ].s, 88, boobHigh ? tr ("Ancho", "Bandwidth") : juce::String ("Q"));
-        if (k1[kBoost]) put (knobs[kBoost].s, 94, "BOOB");
-        if (k1[kAtten]) put (knobs[kAtten].s, 94, "ATTIT");
-        if (k1[kSlope]) put (knobs[kSlope].s, 106, "Attit Sel");
-        if (useSlopeBox) put (slopeBox, 98, tr ("Pendiente", "Slope"));
+        put (typeBtn, 100, tr ("Curva", "Shape"));
+        put (knobs[kFreq].s, 128, tr ("Frecuencia", "Frequency"));
+        if (k1[kGain])  put (knobs[kGain].s, 108, tr ("Ganancia", "Gain"));
+        if (k1[kQ])     put (knobs[kQ].s, 98, boobHigh ? tr ("Ancho", "Bandwidth") : juce::String ("Q"));
+        if (k1[kBoost]) put (knobs[kBoost].s, 100, "BOOB");
+        if (k1[kAtten]) put (knobs[kAtten].s, 100, "ATTIT");
+        if (k1[kSlope]) put (knobs[kSlope].s, 108, "Attit Sel");
+        if (useSlopeBox) put (slopeBox, 94, tr ("Pendiente", "Slope"));
         x += S (6);
-        put (onBtn, 46, {}); put (soloBtn, 54, {});
-        if (! noGain) { put (dynBtn, 82, {}); put (spBtn, 46, {}); }
-        put (chBox, 54, tr ("Canal", "Channel"));
+        put (onBtn, 44, {}); put (soloBtn, 50, {});
+        if (! noGain) { put (dynBtn, 74, {}); put (spBtn, 44, {}); }
+        put (chBox, 52, tr ("Canal", "Channel"));
         int xr = barRect.getRight() - S (6);
         if (dynOn || spOn) { expandBtn.setBounds (xr - S (28), y, S (28), h); xr -= S (33); }
         nextBtn.setBounds (xr - S (24), y, S (24), h); xr -= S (26);
-        bandBtn.setBounds (xr - S (74), y, S (74), h); xr -= S (76);
+        bandBtn.setBounds (xr - S (66), y, S (66), h); xr -= S (68);
         prevBtn.setBounds (xr - S (24), y, S (24), h);
     }
 
@@ -1104,10 +1094,10 @@ void TitQEditor::layoutPanel()
     for (juce::Component* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn }) c->setVisible (drawer && spOn);
     if (! drawer) { drawerRect = {}; return; }
 
-    const int baseH = juce::roundToInt (614.0 * scale);
-    const int rowH = S (126);
+    const int rowH = S (104);
     const int rows = (dynOn ? 1 : 0) + (spOn ? 1 : 0);
-    drawerRect = juce::Rectangle<int> (d.getX(), baseH + S (2), d.getWidth(), S (8) + rows * rowH + (rows == 2 ? S (6) : 0) + S (4));
+    const int dh = S (8) + rows * rowH + (rows == 2 ? S (6) : 0) + S (2);
+    drawerRect = juce::Rectangle<int> (barRect.getX(), barRect.getY() - S (4) - dh, barRect.getWidth(), dh);   // panel flotante sobre la barra, dentro de la grafica
     const int lx = drawerRect.getX() + S (10), colW = S (124);
     int y = drawerRect.getY() + S (8);
     const int kx0 = lx + colW + S (8), kx1 = drawerRect.getRight() - S (10);
@@ -1120,20 +1110,20 @@ void TitQEditor::layoutPanel()
         for (int i = 0; i < kNumKnobs; ++i) if (flags[i])
         {
             knobs[(size_t) i].l.setBounds (x, yy, kw, S (18));
-            knobs[(size_t) i].s.setBounds (x, yy + S (20), kw, S (100));
+            knobs[(size_t) i].s.setBounds (x, yy + S (18), kw, S (82));
             x += kw;
         }
     };
     if (dynOn)
     {
-        dirBox.setBounds (lx, y, colW, S (26)); scSrcBox.setBounds (lx, y + S (34), colW, S (26)); freeBtn.setBounds (lx, y + S (68), colW, S (26));
-        scWarn.setBounds (lx, y + S (98), colW, S (24));
+        dirBox.setBounds (lx, y, colW, S (24)); scSrcBox.setBounds (lx, y + S (28), colW, S (24)); freeBtn.setBounds (lx, y + S (56), colW, S (24));
+        scWarn.setBounds (lx, y + S (82), colW, S (20));
         place (k2, y);
         y += rowH + S (6);
     }
     if (spOn)
     {
-        spDirBox.setBounds (lx, y, colW, S (26)); spSrcBox.setBounds (lx, y + S (34), colW, S (26)); spFreeBtn.setBounds (lx, y + S (68), colW, S (26)); spTiltBtn.setBounds (lx, y + S (98), colW, S (26));
+        spDirBox.setBounds (lx, y, colW, S (22)); spSrcBox.setBounds (lx, y + S (26), colW, S (22)); spFreeBtn.setBounds (lx, y + S (52), colW, S (22)); spTiltBtn.setBounds (lx, y + S (78), colW, S (22));
         place (k3, y);
     }
 }
@@ -1466,13 +1456,13 @@ void TitQEditor::timerCallback()
 juce::Rectangle<float> TitQEditor::displayArea() const
 {
     const float s = (float) scale;
-    return { 40.f * s, 50.f * s, 1020.f * s, 470.f * s };
+    return { 40.f * s, 50.f * s, 1020.f * s, 508.f * s };
 }
 juce::Rectangle<float> TitQEditor::scStrip() const
 {
     const float s = (float) scale;
     const auto d = displayArea();
-    return { d.getX(), d.getBottom() - 36.f * s, d.getWidth(), 16.f * s };
+    return { d.getX(), d.getBottom() - 92.f * s, d.getWidth(), 16.f * s };
 }
 float TitQEditor::freqToX (float f) const   // 20 Hz ... 21 kHz, escala logarítmica
 {
@@ -1651,6 +1641,7 @@ bool TitQEditor::curveAtX (float x, float& yOut) const
 
 bool TitQEditor::curveHover (juce::Point<float> p, juce::Point<float>& snapped) const
 {
+    if (barRect.contains (p.toInt()) || drawerRect.contains (p.toInt())) return false;
     const auto d = displayArea();
     if (! d.contains (p) || dragBand >= 0 || dragRangeBand >= 0 || dragSc) return false;
     if (! panelRect.isEmpty() && panelRect.contains (p.toInt())) return false;
@@ -1744,6 +1735,8 @@ void TitQEditor::showRangeEditor (int b)
 
 void TitQEditor::mouseDown (const juce::MouseEvent& e)
 {
+    if (barRect.contains (e.getPosition()) || drawerRect.contains (e.getPosition())) return;   // la barra y el panel no crean ni seleccionan bandas
+
     dragRangeBand = -1;
     dragBand = -1;
     dragSc = false;
@@ -2364,7 +2357,7 @@ void TitQEditor::paint (juce::Graphics& g)
     auto panelBg = [&] (const juce::Rectangle<int>& r)
     {
         const auto pr = r.toFloat();
-        g.setColour (juce::Colours::black.withAlpha (0.62f));
+        g.setColour (juce::Colours::black.withAlpha (0.78f));
         g.fillRoundedRectangle (pr, 9.f * s);
         g.setColour (kPink.withAlpha (0.7f));
         g.drawRoundedRectangle (pr, 9.f * s, 1.1f);
@@ -2419,7 +2412,7 @@ void TitQEditor::resized()
         place (agBtn, 84); place (abCopyBtn, 38); place (abBtn, 28); place (redoBtn, 44); place (undoBtn, 44);
     }
     {   // Width y Look: abajo a la izquierda, fuera del espectrometro
-        const auto d = displayArea(); const int x0 = (int) d.getX() + S (4), y = (int) d.getBottom() + S (50), h = S (22);
+        const auto d = displayArea(); const int x0 = (int) d.getX() + S (4), y = (int) d.getBottom() + S (6), h = S (22);
         widthLbl.setBounds (x0, y, S (46), h);            widthSlider.setBounds (x0 + S (48), y, S (170), h);
         laLbl.setBounds (x0 + S (236), y, S (46), h);     laSlider.setBounds (x0 + S (284), y, S (170), h);
     }
