@@ -1835,7 +1835,7 @@ void TitQEditor::showRangeEditor (int b)
     rangeEdit->setBounds ((int) n.x - w / 2, (int) juce::jlimit (displayArea().getY() + 2.f, displayArea().getBottom() - (float) h - 2.f, n.y - (float) h * 1.5f), w, h);
     rangeEdit->setJustification (juce::Justification::centred);
     rangeEdit->setInputRestrictions (7, "0123456789.-");
-    rangeEdit->setTooltip (tr ("Rango dinamico en dB: positivo = upward (sube), negativo = downward (baja)", "Dynamic range in dB: positive = upward (boost), negative = downward (cut)"));
+    rangeEdit->setTooltip (tr ("Rango dinámico en dB: positivo (+) sube, negativo (-) baja", "Dynamic range in dB: positive (+) boosts, negative (-) cuts"));
     rangeEdit->setText (juce::String (proc.apvts.getRawParameterValue (pid (b, "range"))->load(), 1), false);
     rangeEdit->selectAll();
     rangeEditBand = b;
@@ -2448,7 +2448,7 @@ void TitQEditor::paint (juce::Graphics& g)
         {
             g.setFont (juce::Font (juce::FontOptions (12.f * s, juce::Font::bold)));
             g.setColour (juce::Colours::white);
-            g.drawText (juce::String (rangeDyn > 0.f ? "upward +" : "downward ") + juce::String (rangeDyn, 1) + " dB", (int) (node.x + 10.f * s), (int) (yT - 8.f * s), (int) (130.f * s), (int) (16.f * s), juce::Justification::centredLeft);
+            g.drawText (juce::String (rangeDyn > 0.f ? "+" : "") + juce::String (rangeDyn, 1) + " dB", (int) (node.x + 10.f * s), (int) (yT - 8.f * s), (int) (90.f * s), (int) (16.f * s), juce::Justification::centredLeft);
         }
     }
 
