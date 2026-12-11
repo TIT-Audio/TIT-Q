@@ -46,7 +46,7 @@ class SettingsPanel : public juce::Component
 public:
     explicit SettingsPanel (TitQProcessor& p) : proc (p)
     {
-        setSize (640, 640 + 112 + 400 + 180 + 120);
+        setSize (640, 640 + 112 + 400 + 180 + 160);
 
         auto label = [this] (juce::Label& l, const juce::String& t)
         {
@@ -83,6 +83,11 @@ public:
             sl.onValueChange = [&sl, key] { TitQProcessor::setSettingInt (key, (int) sl.getValue()); };
             addAndMakeVisible (sl);
         };
+        label (lblShrink, tr ("Escala de dB cuando ya no hace falta", "dB scale when it is no longer needed"));
+        shrinkBox.addItem (tr ("Baja sola (por defecto)", "Shrinks by itself (default)"), 1); shrinkBox.addItem (tr ("Se queda donde ha subido", "Stays where it grew"), 2);
+        shrinkBox.setSelectedId (TitQProcessor::settingInt ("dbShrink", 1) == 1 ? 1 : 2, juce::dontSendNotification);
+        shrinkBox.onChange = [this] { TitQProcessor::setSettingInt ("dbShrink", shrinkBox.getSelectedId() == 1 ? 1 : 0); };
+        addAndMakeVisible (shrinkBox);
         label (lblGrowMs, tr ("Velocidad de la escala al arrastrar: ms en el borde por paso (más = más lenta)", "Scale speed when dragging: ms at the edge per step (more = slower)"));
         growMsSl.setSliderStyle (juce::Slider::LinearHorizontal); growMsSl.setRange (100.0, 3000.0, 50.0); growMsSl.setTextValueSuffix (" ms");
         growMsSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 20);
@@ -304,6 +309,7 @@ public:
         row (lblMeter,   meterBox);
         row (lblStartDb, startDbBox);
         row (lblGrow,    growBox);
+        row (lblShrink,  shrinkBox);
         row (lblGrowMs,  growMsSl);
         row (lblAg,      agBox);
         row (lblHzMin,   hzMinBox);
@@ -404,7 +410,8 @@ private:
     juce::TextButton defaultBtn, saveBtn, deleteBtn, folderBtn;
     juce::TextEditor nameEd;
     juce::Slider newSlope, wheelSpeed, opPanel, opFill, opShadow, growMsSl;
-    juce::Label lblGrowMs;
+    juce::Label lblGrowMs, lblShrink;
+    juce::ComboBox shrinkBox;
     juce::Label lblOpPanel, lblOpFill, lblOpShadow;
     juce::ToggleButton gainClick, wheelOn;
     juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg, lblHzMin, lblHzMax;
@@ -544,9 +551,9 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
         for (int k = 0; k < 6; ++k) dbBox.addItem (pm + juce::String (sc[k]) + " dB", k + 1);
         gScale = (double) juce::jlimit (3, 30, TitQProcessor::settingInt ("dbStart", 12));
         int best = 2; for (int k = 0; k < 6; ++k) if (sc[k] <= gScale) best = k;
-        gScale = sc[best];
+        gScale = sc[best]; baseScale = gScale;
         dbBox.setSelectedId (best + 1, juce::dontSendNotification);
-        dbBox.onChange = [this] { static const int s2[6] = { 3, 6, 12, 18, 24, 30 }; const int i = dbBox.getSelectedId() - 1; if (i >= 0 && i < 6) { gScale = s2[i]; repaint(); } };
+        dbBox.onChange = [this] { static const int s2[6] = { 3, 6, 12, 18, 24, 30 }; const int i = dbBox.getSelectedId() - 1; if (i >= 0 && i < 6) { gScale = s2[i]; baseScale = s2[i]; repaint(); } };
         addAndMakeVisible (dbBox);
     }
 
@@ -1293,6 +1300,7 @@ float TitQEditor::fMaxView() const
 }
 void TitQEditor::reloadColours()
 {
+    shrinkOn = TitQProcessor::settingInt ("dbShrink", 1) == 1;
     growMs   = juce::jlimit (100, 5000, TitQProcessor::settingInt ("dbGrowMs", 1100));
     opPanel  = juce::jlimit (0, 100, TitQProcessor::settingInt ("opPanel", 30)) / 100.f;
     opFill   = juce::jlimit (0, 200, TitQProcessor::settingInt ("opFill", 100)) / 100.f;
@@ -1328,6 +1336,33 @@ float TitQEditor::dbRange() const
 {
     return (float) gScale;   // ±3 ... ±30 (por defecto ±12; el valor de arranque se elige en Settings)
 }
+void TitQEditor::edgeShrink()
+{   // la escala vuelve a bajar sola cuando ya no hace falta (Ajustes: "Baja sola" o "Se queda donde sube"); nunca baja de la escala elegida/de arranque
+    static const double steps[] = { 3, 6, 12, 18, 24, 30 };
+    if (! shrinkOn || TitQProcessor::settingInt ("dbGrow", 1) != 1 || dragBand >= 0 || dragRangeBand >= 0 || dragSpBand >= 0) { shrinkSince = 0; return; }
+    double need = 0.0;
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        if (! isBandUsed (b) || ! isBandOn (b)) continue;
+        const int t = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+        if (! nodeIsDraggableInGain (t)) continue;
+        const double g = proc.apvts.getRawParameterValue (pid (b, "gain"))->load();
+        need = std::max (need, std::abs (g));
+        if (isDynActive (b)) need = std::max (need, std::abs (g + (double) proc.apvts.getRawParameterValue (pid (b, "range"))->load()));
+    }
+    for (float v : totalDb) need = std::max (need, (double) std::abs (v));
+    need += 0.5;
+    double target = steps[5];
+    for (double v : steps) if (v >= std::max (need, baseScale)) { target = v; break; }
+    if (target >= gScale) { shrinkSince = 0; return; }
+    const auto now = juce::Time::getMillisecondCounter();
+    if (shrinkSince == 0) { shrinkSince = now; return; }
+    if (now - shrinkSince < (juce::uint32) juce::jmax (1500, growMs * 2)) return;   // espera un rato antes de bajar un paso
+    shrinkSince = now;
+    int idx = 0; for (int i = 0; i < 6; ++i) if (steps[i] < gScale) idx = i;
+    gScale = steps[idx]; dbBox.setSelectedId (idx + 1, juce::dontSendNotification); repaint();
+}
+
 void TitQEditor::edgeGrow (bool atEdge)
 {
     if (! atEdge || TitQProcessor::settingInt ("dbGrow", 1) != 1) { edgeSince = 0; return; }
@@ -1595,6 +1630,7 @@ void TitQEditor::timerCallback()
     if (dragBand >= 0 && nodeIsDraggableInGain ((int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load())))
         edgeGrow (std::abs (proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load()) >= dbRange() - 0.05f);
     else if (dragBand < 0 && dragRangeBand < 0) edgeSince = 0;
+    if ((tick % 6) == 0) edgeShrink();
     if ((tick % 60) == 0) reloadColours();   // recoge los cambios de colores hechos en Settings
     updateEnabledStates();
     if (specTick || curveDirty || isMouseButtonDownAnywhere())
