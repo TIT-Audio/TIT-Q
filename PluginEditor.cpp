@@ -83,6 +83,12 @@ public:
             sl.onValueChange = [&sl, key] { TitQProcessor::setSettingInt (key, (int) sl.getValue()); };
             addAndMakeVisible (sl);
         };
+        label (lblGrowMs, tr ("Velocidad de la escala al arrastrar: ms en el borde por paso (más = más lenta)", "Scale speed when dragging: ms at the edge per step (more = slower)"));
+        growMsSl.setSliderStyle (juce::Slider::LinearHorizontal); growMsSl.setRange (100.0, 3000.0, 50.0); growMsSl.setTextValueSuffix (" ms");
+        growMsSl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 20);
+        growMsSl.setValue (TitQProcessor::settingInt ("dbGrowMs", 1100), juce::dontSendNotification);
+        growMsSl.onValueChange = [this] { TitQProcessor::setSettingInt ("dbGrowMs", (int) growMsSl.getValue()); };
+        addAndMakeVisible (growMsSl);
         opSlider (opPanel,  lblOpPanel,  tr ("Opacidad del fondo del panel de la banda (por defecto 30 %)", "Band panel background opacity (default 30 %)"), "opPanel", 30, 100);
         opSlider (opFill,   lblOpFill,   tr ("Opacidad del relleno de cada banda", "Opacity of each band's fill"), "opFill", 100, 200);
         opSlider (opShadow, lblOpShadow, tr ("Opacidad de las sombras (dinámica y SP)", "Opacity of the shadows (dynamics and SP)"), "opShadow", 100, 200);
@@ -298,6 +304,7 @@ public:
         row (lblMeter,   meterBox);
         row (lblStartDb, startDbBox);
         row (lblGrow,    growBox);
+        row (lblGrowMs,  growMsSl);
         row (lblAg,      agBox);
         row (lblHzMin,   hzMinBox);
         row (lblHzMax,   hzMaxBox);
@@ -396,7 +403,8 @@ private:
     juce::TextButton spColBtn;
     juce::TextButton defaultBtn, saveBtn, deleteBtn, folderBtn;
     juce::TextEditor nameEd;
-    juce::Slider newSlope, wheelSpeed, opPanel, opFill, opShadow;
+    juce::Slider newSlope, wheelSpeed, opPanel, opFill, opShadow, growMsSl;
+    juce::Label lblGrowMs;
     juce::Label lblOpPanel, lblOpFill, lblOpShadow;
     juce::ToggleButton gainClick, wheelOn;
     juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg, lblHzMin, lblHzMax;
@@ -1257,6 +1265,7 @@ float TitQEditor::fMaxView() const
 }
 void TitQEditor::reloadColours()
 {
+    growMs   = juce::jlimit (100, 5000, TitQProcessor::settingInt ("dbGrowMs", 1100));
     opPanel  = juce::jlimit (0, 100, TitQProcessor::settingInt ("opPanel", 30)) / 100.f;
     opFill   = juce::jlimit (0, 200, TitQProcessor::settingInt ("opFill", 100)) / 100.f;
     opShadow = juce::jlimit (0, 200, TitQProcessor::settingInt ("opShadow", 100)) / 100.f;
@@ -1296,7 +1305,7 @@ void TitQEditor::edgeGrow (bool atEdge)
     if (! atEdge || TitQProcessor::settingInt ("dbGrow", 1) != 1) { edgeSince = 0; return; }
     const auto now = juce::Time::getMillisecondCounter();
     if (edgeSince == 0) { edgeSince = now; return; }
-    if (now - edgeSince < 1100) return;              // hay que mantenerse en el borde: un paso cada 1,1 s
+    if (now - edgeSince < (juce::uint32) growMs) return;   // hay que mantenerse en el borde: un paso cada growMs (Ajustes)
     edgeSince = now;
     growScaleTo (dbRange() + 0.5);
 }
