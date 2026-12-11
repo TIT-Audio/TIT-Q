@@ -1420,9 +1420,8 @@ void TitQEditor::timerCallback()
             if (! cs.valid || live != cs.live || still != cs.still || full != cs.full || scLive != cs.scL || scStill != cs.scS || scFull != cs.scF)
             {
                 curveDirty = true;
-                fullBands[(size_t) b].design (full, viewFs, scFull);
                 viewBands[(size_t) b].design (live,  viewFs, scLive);
-                ghostBands[(size_t) b].design (still, viewFs, scStill);
+                if (dynOn) { fullBands[(size_t) b].design (full, viewFs, scFull); ghostBands[(size_t) b].design (still, viewFs, scStill); }   // sin dinamica no hacen falta: ahorra 2/3 del calculo al arrastrar
                 cs.live = live; cs.still = still; cs.full = full; cs.scL = scLive; cs.scS = scStill; cs.scF = scFull; cs.valid = true;
                 auto& mv = magView[(size_t) b]; auto& mg = magGhost[(size_t) b]; auto& mf = magFull[(size_t) b];
                 mv.assign ((size_t) steps + 1, 0.f); mg.assign ((size_t) steps + 1, 0.f); mf.assign ((size_t) steps + 1, 0.f);
@@ -1430,8 +1429,8 @@ void TitQEditor::timerCallback()
                 {
                     const double f = stepFreq[(size_t) i];
                     mv[(size_t) i] = (float) viewBands[(size_t) b].magnitudeDb (f, viewFs);
-                    mg[(size_t) i] = (float) ghostBands[(size_t) b].magnitudeDb (f, viewFs);
-                    if (dynOn) mf[(size_t) i] = (float) fullBands[(size_t) b].magnitudeDb (f, viewFs);
+                    if (dynOn) { mg[(size_t) i] = (float) ghostBands[(size_t) b].magnitudeDb (f, viewFs); mf[(size_t) i] = (float) fullBands[(size_t) b].magnitudeDb (f, viewFs); }
+                    else mg[(size_t) i] = mv[(size_t) i];
                 }
             }
             magOn[(size_t) b] = true;
