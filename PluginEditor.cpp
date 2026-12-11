@@ -490,15 +490,12 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     addAndMakeVisible (lpqBox);
     lpqAtt = std::make_unique<ComboAtt> (proc.apvts, "lpq", lpqBox);
 
-    {   // selector de escala de dB (esquina superior derecha): ±3 ... ±30 dB, como TIT MB; arranca en el valor elegido en Settings (12 por defecto)
-        const juce::String pm { juce::CharPointer_UTF8 ("\xc2\xb1") };
-        static const int sc[6] = { 3, 6, 12, 18, 24, 30 };
-        for (int k = 0; k < 6; ++k) dbBox.addItem (pm + juce::String (sc[k]) + " dB", k + 1);
+    {   // escala de dB (esquina superior derecha): arrastrar arriba/abajo o doble clic y escribir; arranca en el valor elegido en Settings (12 por defecto)
         gScale = (double) juce::jlimit (3, 30, TitQProcessor::settingInt ("dbStart", 12));
-        int best = 2; for (int k = 0; k < 6; ++k) if (sc[k] <= gScale) best = k;
-        gScale = sc[best];
-        dbBox.setSelectedId (best + 1, juce::dontSendNotification);
-        dbBox.onChange = [this] { static const int s2[6] = { 3, 6, 12, 18, 24, 30 }; const int i = dbBox.getSelectedId() - 1; if (i >= 0 && i < 6) { gScale = s2[i]; repaint(); } };
+        dbBox.value = gScale;
+        dbBox.onChange = [this] (double v) { gScale = v; repaint(); };
+        dbBox.setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+        dbBox.setTooltip (tr ("Escala de dB: arrastra arriba/abajo o haz doble clic para escribir el valor", "dB scale: drag up/down or double-click to type the value"));
         addAndMakeVisible (dbBox);
     }
 
@@ -946,7 +943,7 @@ void TitQEditor::layoutPanel()
     closeBtn.setBounds (panelRect.getRight() - S (30), panelRect.getY() + S (6), S (24), S (24));
     prevBtn.setBounds (rx, y0 + S (22), S (26), S (26)); bandBtn.setBounds (rx + S (28), y0 + S (22), S (76), S (26)); nextBtn.setBounds (rx + S (106), y0 + S (22), S (26), S (26));
     chBox.setBounds   (rx, y0 + S (52), S (64), S (26));
-    dynBtn.setBounds  (rx, y0 + S (82), S (70), S (26)); spBtn.setBounds (rx + S (72), y0 + S (82), S (38), S (26));
+    dynBtn.setBounds  (rx, y0 + S (82), S (70), S (26)); spBtn.setBounds (rx + S (72), y0 + S (82), S (58), S (26));
     deleteBtn.setBounds (rx, y0 + S (112), S (110), S (26));
     scSrcBox.setBounds (lx, y1 + S (34), colW, S (26)); dirBox.setBounds (lx, y1, colW, S (26)); freeBtn.setBounds (lx, y1 + S (68), colW, S (26));
     scWarn.setBounds (rx, y1, S (132), S (60));
@@ -1036,10 +1033,10 @@ float TitQEditor::dbRange() const
 }
 void TitQEditor::growScaleTo (double db)
 {
-    static const double steps[] = { 3, 6, 12, 18, 24, 30 };
+    static const double steps[] = { 3, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60 };
     for (double v : steps)
-        if (v >= db) { if (v > gScale) { gScale = v; dbBox.setSelectedId ((int) (&v - steps) + 1, juce::dontSendNotification); repaint(); } return; }
-    if (gScale < 30.0) { gScale = 30.0; dbBox.setSelectedId (6, juce::dontSendNotification); repaint(); }
+        if (v >= db) { if (v > gScale) { gScale = v; dbBox.setValue (v, false); repaint(); } return; }
+    if (gScale < 60.0) { gScale = 60.0; dbBox.setValue (60.0, false); repaint(); }
 }
 
 // ---------- crear / borrar bandas ----------
@@ -1335,18 +1332,8 @@ void TitQEditor::emptyClick (juce::Point<float> pos)
 {
     // zonas de DOBLE clic (p. ej. high shelf en 12-18 kHz): los dos clics se detectan aquí mismo, sin depender del evento de
     // doble clic del sistema (que se pierde si el ratón se mueve un píxel o si el segundo clic llega muy rápido)
-        int nb = -1;
-        const int zi = zoneAt (pos);
-        if (zi >= 0 && proc.clickConfig.zones[zi].clicks == 2)
-        {
-            const auto now = juce::Time::getMillisecondCounter();
-            const bool second = (now - lastZoneClickMs) < 600 && lastZoneClickPos.getDistanceFrom (pos) < 16.0f
-                                && (now - lastCreateMs) >= 600;
-            if (second) { lastZoneClickMs = 0; nb = createZoneBand (pos, zi); }
-            else        { lastZoneClickMs = now; lastZoneClickPos = pos; }
-        }
-        else
-            nb = createNewBandAt (pos);   // UN SOLO CLIC en una zona vacía: crea una banda en la primera posición libre (1..32)
+        // UN SOLO CLIC en una zona vacia crea una banda en la primera posicion libre (1..32), tambien en las zonas de agudos
+        const int nb = createNewBandAt (pos);
         if (nb >= 0) lastCreateMs = juce::Time::getMillisecondCounter();
 }
 
@@ -1606,9 +1593,6 @@ void TitQEditor::mouseDoubleClick (const juce::MouseEvent& e)
     {
         if (displayArea().contains (e.position))
         {
-            const int zi = zoneAt (e.position);
-            if (zi >= 0 && cfg.zones[zi].clicks == 2 && createZoneBand (e.position, zi) >= 0)
-                lastCreateMs = juce::Time::getMillisecondCounter();
         }
         return;
     }
@@ -1632,7 +1616,6 @@ int TitQEditor::createNewBandAt (juce::Point<float> pos)
 {
     const auto& cfg = proc.clickConfig;
     const int zi = zoneAt (pos);
-    if (zi >= 0 && cfg.zones[zi].clicks == 2) return -1;      // zona de doble clic: no se crea con un solo clic
     return createZoneBand (pos, zi);
 }
 

@@ -72,7 +72,7 @@ void TitQProcessor::prepareToPlay (double sampleRate, int)
     }
 
     dryChunk.setSize (2, kChunk);
-    spEngine.prepare (sampleRate); spActive = false; spActiveFlag.store (false);
+    spEngine.prepare (sampleRate); spActive = false;   // spActiveFlag NO se toca: al reiniciar el host por el cambio de latencia, hacerlo provocaba un bucle de reinicios
     soloFilter.reset();
     soloF = soloQ = -1.0;
     lastOutGain = juce::Decibels::decibelsToGain (outParam->load());
@@ -363,12 +363,9 @@ void TitQProcessor::runSpectral (juce::AudioBuffer<float>& main, int numCh, int 
         spBands[(size_t) b] = readSpBand (b);
         any = any || spBands[(size_t) b].active;
     }
-    if (any != spActive)
-    {
-        spActive = any; spEngine.reset();
-        spActiveFlag.store (any);
-        triggerAsyncUpdate();      // la latencia cambia solo mientras alguna banda usa SP
-    }
+    if (any != spActive) { spActive = any; spEngine.reset(); }
+    if (spActiveFlag.exchange (any) != any)
+        triggerAsyncUpdate();      // la latencia cambia solo mientras alguna banda usa SP (y solo si el estado cambia de verdad)
     if (! spActive) return;
     float* ch[2] = { main.getWritePointer (0), numCh > 1 ? main.getWritePointer (1) : main.getWritePointer (0) };
     const float* ex[2] = { nullptr, nullptr };

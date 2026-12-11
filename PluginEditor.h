@@ -2,6 +2,62 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
+// Escala de dB del grafico: arrastrar arriba/abajo la sube/baja, doble clic para escribir el valor (como los controles de TIT MB)
+struct DbRangeBox : public juce::Component, public juce::SettableTooltipClient
+{
+    std::function<void (double)> onChange;
+    double value = 12.0;
+    static constexpr double kMin = 1.0, kMax = 60.0;
+
+    void setValue (double v, bool notify)
+    {
+        v = juce::jlimit (kMin, kMax, std::round (v));
+        if (v == value) return;
+        value = v; repaint();
+        if (notify && onChange) onChange (value);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1.f);
+        g.setColour (findColour (juce::ComboBox::backgroundColourId)); g.fillRoundedRectangle (r, 4.f);
+        g.setColour (findColour (juce::ComboBox::outlineColourId));    g.drawRoundedRectangle (r, 4.f, 1.f);
+        g.setColour (findColour (juce::ComboBox::textColourId));
+        g.setFont (juce::Font (juce::FontOptions ((float) getHeight() * 0.55f, juce::Font::bold)));
+        g.drawText (juce::String (juce::CharPointer_UTF8 ("\xc2\xb1")) + juce::String ((int) value) + " dB", getLocalBounds(), juce::Justification::centred);
+    }
+    void mouseDown (const juce::MouseEvent& e) override { startValue = value; startY = e.position.y; }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (editor != nullptr) return;
+        setValue (startValue + (startY - e.position.y) / 4.0, true);   // 4 px = 1 dB
+    }
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { setValue (value + (w.deltaY > 0 ? 1.0 : -1.0), true); }
+    void mouseDoubleClick (const juce::MouseEvent&) override
+    {
+        if (editor != nullptr) return;
+        editor = std::make_unique<juce::TextEditor>();
+        editor->setBounds (getLocalBounds().reduced (2));
+        editor->setJustification (juce::Justification::centred);
+        editor->setInputRestrictions (4, "0123456789.");
+        editor->setText (juce::String ((int) value), false);
+        editor->selectAll();
+        auto finish = [this] {
+            if (editor == nullptr) return;
+            const double v = editor->getText().getDoubleValue();
+            if (v > 0.0) setValue (v, true);
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<DbRangeBox> (this)] { if (safe != nullptr) safe->editor.reset(); });
+            editor->setVisible (false);
+        };
+        editor->onReturnKey = finish; editor->onFocusLost = finish;
+        editor->onEscapeKey = [this] { if (editor != nullptr) { editor->setVisible (false); juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<DbRangeBox> (this)] { if (safe != nullptr) safe->editor.reset(); }); } };
+        addAndMakeVisible (*editor);
+        editor->grabKeyboardFocus();
+    }
+private:
+    double startValue = 12.0; float startY = 0.f;
+    std::unique_ptr<juce::TextEditor> editor;
+};
+
 class TitQEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -126,7 +182,8 @@ private:
     double viewFs = 44100.0;     // frecuencia de muestreo real del filtrado (con oversampling) para dibujar la curva
 
     // globales
-    juce::ComboBox osBox, dbBox, phaseBox, lpqBox;
+    juce::ComboBox osBox, phaseBox, lpqBox;
+    DbRangeBox dbBox;
     juce::TextButton settingsBtn { "Settings" };
     juce::ComboBox eqPresetBox;
     juce::TextButton eqSaveBtn { "Save" }, eqDelBtn { "Delete" }, eqMenuBtn { "..." };
