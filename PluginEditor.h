@@ -138,6 +138,9 @@ private:
     int selected = 0;
     std::array<juce::TextButton, titq::kNumBands> bandButtons;
     juce::ComboBox typeBox, scSrcBox, dirBox, chBox, spDirBox, spSrcBox;
+    juce::TextButton undoBtn { "Undo" }, redoBtn { "Redo" }, abBtn { "A" }, abCopyBtn { "A>B" };
+    juce::ToggleButton agBtn { "Auto Gain" };
+    std::unique_ptr<ButtonAtt> agAtt;
     juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" }, spFreeBtn { "SP Free SC" }, spTiltBtn { "Tilt" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" }, closeBtn { "x" };   // panel de banda: forma (menu de curvas), banda anterior/siguiente, cerrar panel
@@ -163,6 +166,7 @@ private:
     int lastTypeSeen = -1;
     int dragBand = -1;
     // selección con recuadro (arrastrar en una zona vacía) y selección múltiple (Mayús/Ctrl + clic en un nodo)
+    int histTick = 0;
     uint32_t multiSel = 0;                       // bit b = banda b seleccionada
     bool marqueeActive = false, marqueeMoved = false, marqueeAdd = false;
     juce::Point<float> marqueeStart, marqueeNow;

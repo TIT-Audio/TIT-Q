@@ -28,6 +28,8 @@ TitQProcessor::TitQProcessor()
     for (auto& a : dynAmount) a.store (0.f);
     osParam  = apvts.getRawParameterValue ("os");
     outParam = apvts.getRawParameterValue ("out");
+    agParam  = apvts.getRawParameterValue ("autogain");
+    if (settingInt ("autogain", 0) == 1) apvts.getParameter ("autogain")->setValue (1.f);   // Ajustes: autogain encendido al crear una instancia nueva
     phaseParam = apvts.getRawParameterValue ("phase");
     lpqParam   = apvts.getRawParameterValue ("lpq");
 
@@ -71,6 +73,7 @@ void TitQProcessor::prepareToPlay (double sampleRate, int)
     soloFilter.reset();
     soloF = soloQ = -1.0;
     lastOutGain = juce::Decibels::decibelsToGain (outParam->load());
+    agPre = agPost = 0.0; agLast = 1.f;
 
     for (int i = 0; i < kNumBands; ++i)
     {
@@ -397,6 +400,11 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     // analizador: señal de entrada (pre)
     analyzerPre.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
+    {   // energía media de la entrada (para el autogain)
+        double s = 0.0;
+        for (int ch = 0; ch < numCh; ++ch) { const float* r = main.getReadPointer (ch); for (int i = 0; i < total; ++i) s += (double) r[i] * r[i]; }
+        preBlockMs = total > 0 && numCh > 0 ? s / ((double) total * numCh) : 0.0;
+    }
 
     // solo (la banda con índice menor que esté en solo)
     int soloBand = -1;
@@ -477,6 +485,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         main.applyGainRamp (0, total, lastOutGain, newOutGain);
         lastOutGain = newOutGain;
         runSpectral (main, numCh, total, extAvailable ? &sc : nullptr);
+        applyAutoGain (main, numCh, total, newOutGain);
         analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
         return;
     }
@@ -532,6 +541,7 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     }
     lastOutGain = newOutGain;
     runSpectral (main, numCh, total, extAvailable ? &sc : nullptr);
+    applyAutoGain (main, numCh, total, newOutGain);
 
     // analizador: señal de salida (post)
     analyzerPost.push (main.getReadPointer (0), numCh > 1 ? main.getReadPointer (1) : main.getReadPointer (0), total);
@@ -571,6 +581,117 @@ void TitQProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (apvts.state.getType()))
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+}
+
+// ---------------------------------------------------------------- autogain
+void TitQProcessor::applyAutoGain (juce::AudioBuffer<float>& main, int numCh, int total, float outGain)
+{
+    if (total <= 0 || numCh <= 0) return;
+    double s = 0.0;
+    for (int ch = 0; ch < numCh; ++ch) { const float* r = main.getReadPointer (ch); for (int i = 0; i < total; ++i) s += (double) r[i] * r[i]; }
+    const double post = s / ((double) total * numCh) / ((double) outGain * outGain + 1.0e-20);   // sin la ganancia de salida
+    const double a = 1.0 - std::exp (-(double) total / (currentSampleRate.load() * 2.0));
+    if (preBlockMs > 1.0e-9) { agPre += a * (preBlockMs - agPre); agPost += a * (post - agPost); }
+    float target = 1.f;
+    if (agParam->load() > 0.5f && agPre > 1.0e-9 && agPost > 1.0e-9)
+        target = (float) juce::jlimit (0.25, 4.0, std::sqrt (agPre / agPost));
+    const float next = agLast + (target - agLast) * 0.25f;
+    if (next != 1.f || agLast != 1.f) main.applyGainRamp (0, total, agLast, next);
+    agLast = next;
+}
+
+// ---------------------------------------------------------------- deshacer / rehacer
+std::vector<float> TitQProcessor::snapshotValues() const
+{
+    std::vector<float> v;
+    for (auto* p : getParameters()) v.push_back (p->getValue());
+    return v;
+}
+
+bool TitQProcessor::sameValues (const std::vector<float>& a, const std::vector<float>& b)
+{
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) if (std::abs (a[i] - b[i]) > 1.0e-4f) return false;
+    return true;
+}
+
+void TitQProcessor::applyValues (const std::vector<float>& v)
+{
+    const auto& ps = getParameters();
+    for (size_t i = 0; i < ps.size() && i < v.size(); ++i)
+        if (std::abs (ps[i]->getValue() - v[i]) > 1.0e-6f)
+        {
+            ps[i]->beginChangeGesture();
+            ps[i]->setValueNotifyingHost (v[i]);
+            ps[i]->endChangeGesture();
+        }
+}
+
+void TitQProcessor::commitPending()
+{
+    if (hist.empty() || sameValues (histPending, hist[(size_t) histPos])) return;
+    hist.resize ((size_t) histPos + 1);      // lo que se podía rehacer se descarta
+    hist.push_back (histPending);
+    if (hist.size() > 300) hist.erase (hist.begin());
+    histPos = (int) hist.size() - 1;
+}
+
+void TitQProcessor::historyPoll()
+{
+    const auto cur = snapshotValues();
+    if (hist.empty()) { hist.push_back (cur); histPos = 0; histPending = cur; return; }
+    const auto now = juce::Time::getMillisecondCounter();
+    if (! sameValues (cur, histPending)) { histPending = cur; histPendingTime = now; }
+    else if (! sameValues (histPending, hist[(size_t) histPos]) && now - histPendingTime > 400) commitPending();   // el cambio se da por terminado cuando se queda quieto
+}
+
+bool TitQProcessor::canUndo() const
+{
+    if (hist.empty()) return false;
+    return histPos > 0 || ! sameValues (histPending, hist[(size_t) histPos]);
+}
+
+bool TitQProcessor::historyUndo()
+{
+    if (hist.empty()) return false;
+    historyPoll();
+    commitPending();                         // lo último que se hizo entra en el historial antes de volver atrás
+    if (histPos <= 0) return false;
+    --histPos;
+    applyValues (hist[(size_t) histPos]);
+    histPending = hist[(size_t) histPos];
+    return true;
+}
+
+bool TitQProcessor::historyRedo()
+{
+    if (! canRedo()) return false;
+    ++histPos;
+    applyValues (hist[(size_t) histPos]);
+    histPending = hist[(size_t) histPos];
+    return true;
+}
+
+// ---------------------------------------------------------------- A/B
+void TitQProcessor::loadStateXml (const juce::String& xmlText)
+{
+    if (auto xml = juce::XmlDocument::parse (xmlText))
+        if (xml->hasTagName (apvts.state.getType()))
+            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+}
+
+void TitQProcessor::abSwitch()
+{
+    abXml[abCur] = apvts.copyState().toXmlString();
+    abCur ^= 1;
+    if (abXml[abCur].isEmpty()) abXml[abCur] = abXml[abCur ^ 1];   // la primera vez, B parte igual que A
+    loadStateXml (abXml[abCur]);
+}
+
+void TitQProcessor::abCopyToOther()
+{
+    abXml[abCur] = apvts.copyState().toXmlString();
+    abXml[abCur ^ 1] = abXml[abCur];
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TitQProcessor(); }

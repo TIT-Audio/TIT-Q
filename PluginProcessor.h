@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "Parameters.h"
@@ -44,6 +45,17 @@ public:
     static void setSettingStr (const juce::String& key, const juce::String& v);
     static int  settingInt (const juce::String& key, int def) { return settingStr (key, juce::String (def)).getIntValue(); }
     static void setSettingInt (const juce::String& key, int v) { setSettingStr (key, juce::String (v)); }
+
+    // ---- deshacer / rehacer: instantáneas de todos los parámetros (la interfaz llama a historyPoll unas veces por segundo) ----
+    void historyPoll();
+    bool historyUndo();
+    bool historyRedo();
+    bool canUndo() const;
+    bool canRedo() const { return histPos >= 0 && histPos + 1 < (int) hist.size(); }
+    // ---- A/B: dos ajustes completos para comparar (no se guardan en el proyecto) ----
+    int  abSlot() const { return abCur; }
+    void abSwitch();                  // guarda el ajuste actual en su ranura y carga el de la otra
+    void abCopyToOther();             // copia el ajuste actual a la otra ranura
 
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<double> currentSampleRate { 44100.0 };
@@ -111,6 +123,25 @@ private:
     double soloF = -1.0, soloQ = -1.0;
     juce::AudioBuffer<float> dryChunk;
     float lastOutGain = 1.f;
+
+    // historial y A/B
+    std::vector<std::vector<float>> hist;
+    int histPos = -1;
+    std::vector<float> histPending;
+    juce::uint32 histPendingTime = 0;
+    juce::String abXml[2];
+    int abCur = 0;
+    std::vector<float> snapshotValues() const;
+    void applyValues (const std::vector<float>& v);
+    static bool sameValues (const std::vector<float>& a, const std::vector<float>& b);
+    void commitPending();
+    void loadStateXml (const juce::String& xml);
+
+    // autogain: compara la energía de entrada y de salida (media de ~2 s) y compensa la diferencia que mete el ecualizador
+    std::atomic<float>* agParam = nullptr;
+    double agPre = 0.0, agPost = 0.0, preBlockMs = 0.0;
+    float agLast = 1.f;
+    void applyAutoGain (juce::AudioBuffer<float>& main, int numCh, int total, float outGain);
 
     // fase lineal
     void enterLinear (int quality);

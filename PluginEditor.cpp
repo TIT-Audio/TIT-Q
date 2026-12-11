@@ -47,7 +47,7 @@ class SettingsPanel : public juce::Component
 public:
     explicit SettingsPanel (TitQProcessor& p) : proc (p)
     {
-        setSize (640, 640 + 112 + 400 + 60);
+        setSize (640, 640 + 112 + 400 + 100);
 
         auto label = [this] (juce::Label& l, const juce::String& t)
         {
@@ -62,6 +62,11 @@ public:
         label (lblMeter,   tr ("Medidor con el que arranca", "Meter at startup"));
         label (lblStartDb, tr ("Escala de dB al arrancar", "dB scale at startup"));
         label (lblGrow,    tr ("Escala de dB al arrastrar una banda", "dB scale when dragging a band"));
+        label (lblAg,      tr ("Autogain al crear el plugin", "Auto Gain when the plugin is created"));
+        agBox.addItem (tr ("Apagado (por defecto)", "Off (default)"), 1); agBox.addItem (tr ("Encendido", "On"), 2);
+        agBox.setSelectedId (TitQProcessor::settingInt ("autogain", 0) == 1 ? 2 : 1, juce::dontSendNotification);
+        agBox.onChange = [this] { TitQProcessor::setSettingInt ("autogain", agBox.getSelectedId() - 1); };
+        addAndMakeVisible (agBox);
         meterBox.addItem ("FFT", 1); meterBox.addItem ("RTA", 2);
         meterBox.setSelectedId (TitQProcessor::settingInt ("analyzerDefault", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         meterBox.onChange = [this] { TitQProcessor::setSettingInt ("analyzerDefault", meterBox.getSelectedId() - 1); };
@@ -269,6 +274,7 @@ public:
         row (lblMeter,   meterBox);
         row (lblStartDb, startDbBox);
         row (lblGrow,    growBox);
+        row (lblAg,      agBox);
         y += 8;
         row (lblColMode, colModeBox);
         row (lblSpCol, spColBtn);
@@ -356,7 +362,7 @@ private:
     TitQProcessor& proc;
     juce::Array<juce::File> files;
 
-    juce::ComboBox presetBox, newTypeBox, bandBox, meterBox, startDbBox, growBox, colModeBox;
+    juce::ComboBox presetBox, newTypeBox, bandBox, meterBox, startDbBox, growBox, colModeBox, agBox;
     juce::TextButton colBtn[titq::kNumBands], rngBtn[6];
     juce::TextEditor rngFrom[6], rngTo[6];
     juce::Label lblColMode, lblColors, lblRanges, lblSpCol;
@@ -365,7 +371,7 @@ private:
     juce::TextEditor nameEd;
     juce::Slider newSlope, wheelSpeed;
     juce::ToggleButton gainClick, wheelOn;
-    juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow;
+    juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg;
     std::array<ZoneRow, ClickConfig::kNumZones> rows;
 };
 } // namespace
@@ -540,6 +546,20 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     spTiltBtn.setTooltip (tr ("Inclinacion espectral de 3 dB/oct sobre la senal que dispara: los agudos disparan algo mas (resultado mas natural en mezclas completas)", "3 dB/oct spectral tilt on the triggering signal: highs trigger slightly more (more natural on full mixes)"));
     deleteBtn.onClick = [this] { deleteSelection(); };
     setWantsKeyboardFocus (true);
+
+    // deshacer / rehacer, A/B y autogain (esquina superior derecha de la gráfica)
+    auto afterRestore = [this] { multiSel = 0; selectBand (selected); repaint(); };
+    undoBtn.setTooltip (tr ("Deshacer (Ctrl+Z)", "Undo (Ctrl+Z)"));
+    redoBtn.setTooltip (tr ("Rehacer (Ctrl+Y)", "Redo (Ctrl+Y)"));
+    undoBtn.onClick = [this, afterRestore] { proc.historyUndo(); afterRestore(); };
+    redoBtn.onClick = [this, afterRestore] { proc.historyRedo(); afterRestore(); };
+    abBtn.setTooltip (tr ("Cambiar entre los ajustes A y B", "Switch between settings A and B"));
+    abBtn.onClick = [this, afterRestore] { proc.abSwitch(); afterRestore(); };
+    abCopyBtn.setTooltip (tr ("Copiar el ajuste actual a la otra ranura", "Copy the current settings to the other slot"));
+    abCopyBtn.onClick = [this] { proc.abCopyToOther(); };
+    agBtn.setTooltip (tr ("Autogain: compensa lo que sube o baja el ecualizador para comparar a igual volumen", "Auto Gain: compensates the level change made by the EQ so you can compare at equal loudness"));
+    agAtt = std::make_unique<ButtonAtt> (proc.apvts, "autogain", agBtn);
+    for (auto* c : { (juce::Component*) &undoBtn, (juce::Component*) &redoBtn, (juce::Component*) &abBtn, (juce::Component*) &abCopyBtn, (juce::Component*) &agBtn }) addAndMakeVisible (c);
     addAndMakeVisible (deleteBtn);
     typeBtn.onClick = [this] { showTypeMenu(); };
     typeBtn.setTooltip (tr ("Forma de la curva de la banda", "Band curve shape"));
@@ -1097,6 +1117,11 @@ void TitQEditor::setBoobtecFreqKnob (int mode)
 
 void TitQEditor::timerCallback()
 {
+    if (++histTick >= 3) { histTick = 0; proc.historyPoll(); }
+    undoBtn.setEnabled (proc.canUndo()); redoBtn.setEnabled (proc.canRedo());
+    { const juce::String t = proc.abSlot() == 0 ? "A" : "B", c = proc.abSlot() == 0 ? "A>B" : "B>A";
+      if (abBtn.getButtonText() != t) abBtn.setButtonText (t);
+      if (abCopyBtn.getButtonText() != c) abCopyBtn.setButtonText (c); }
     // al elegir TIT SKY (11831.67 Hz) o BOOBTEC (25 Hz) en una banda, la frecuencia arranca en ese punto (después se puede mover)
     if (isBandUsed (selected))
     {
@@ -1287,6 +1312,15 @@ void TitQEditor::deleteSelection()
 bool TitQEditor::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey) { deleteSelection(); return true; }
+    {   // Ctrl/Cmd+Z deshace, Ctrl/Cmd+Y o Ctrl/Cmd+Mayús+Z rehace
+        const int kc = k.getKeyCode(); const bool cmd = k.getModifiers().isCommandDown();
+        if (cmd && (kc == 'Z' || kc == 'z'))
+        {
+            if (k.getModifiers().isShiftDown()) proc.historyRedo(); else proc.historyUndo();
+            multiSel = 0; selectBand (selected); repaint(); return true;
+        }
+        if (cmd && (kc == 'Y' || kc == 'y')) { proc.historyRedo(); multiSel = 0; selectBand (selected); repaint(); return true; }
+    }
     if (k == juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0))
     {   // Ctrl/Cmd + A: selecciona todas las bandas creadas
         multiSel = 0;
@@ -1831,6 +1865,11 @@ void TitQEditor::resized()
     phaseBox.setBounds (S (362), S (12), S (112), S (26));
     lpqBox.setBounds (S (478), S (12), S (84), S (26));
     settingsBtn.setBounds (S (572), S (12), S (84), S (26));
+    {   // deshacer / rehacer / A-B / autogain, alineados a la derecha en la parte alta de la gráfica
+        const auto d = displayArea(); const int y = (int) d.getY() + S (10), h = S (22); int x = (int) d.getRight() - S (10);
+        auto place = [&] (juce::Component& c, int w) { x -= S (w); c.setBounds (x, y, S (w), h); x -= S (4); };
+        place (agBtn, 84); place (abCopyBtn, 38); place (abBtn, 28); place (redoBtn, 44); place (undoBtn, 44);
+    }
     { const auto d = displayArea(); specModeBtn.setBounds ((int) d.getX() + S (10), (int) d.getY() + S (10), S (48), S (22)); }
     eqPresetBox.setBounds (S (664), S (12), S (136), S (26));
     eqSaveBtn.setBounds   (S (804), S (12), S (58),  S (26));

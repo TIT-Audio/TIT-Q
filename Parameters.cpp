@@ -48,6 +48,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "lpq", 1 }, "Linear Phase Quality",
                 juce::StringArray { "Low", "Medium", "High", "Max" }, 1));
     layout.add (makeFloat ("out", "Output", -24.f, 24.f, 0.f, 0.f, "dB", 3, 0.01f));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "autogain", 1 }, "Auto Gain", false));
 
     // escala de dB simétrica de la gráfica: ±3 ... ±12 dB (por defecto ±6)
     {
