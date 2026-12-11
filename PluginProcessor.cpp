@@ -445,6 +445,17 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (f != soloF || q != soloQ) { soloFilter.set (Biquad::bandpass (fs, f, q)); soloF = f; soloQ = q; }
     };
 
+    // el solo respeta el canal de la banda: Stereo = L y R, Mid = solo el mid (en ambos lados), Side = solo el side, L / R = solo ese canal
+    auto soloApply = [&] (float* L, float* R, int n)
+    {
+        const int mode = R != nullptr ? juce::jlimit (0, 4, (int) std::lround (ptrs[(size_t) soloBand].chmode->load())) : 0;
+        if (mode == 0)      { soloFilter.process (L, n, 0); if (R != nullptr) soloFilter.process (R, n, 1); }
+        else if (mode == 3) { soloFilter.process (L, n, 0); std::fill (R, R + n, 0.f); }
+        else if (mode == 4) { soloFilter.process (R, n, 1); std::fill (L, L + n, 0.f); }
+        else if (mode == 1) { for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + R[i]); soloFilter.process (L, n, 0); std::copy (L, L + n, R); }
+        else                { for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] - R[i]); soloFilter.process (L, n, 1); for (int i = 0; i < n; ++i) R[i] = -L[i]; }
+    };
+
     if (linearActive)
     {
         // 1) dinámica y detectores sobre la entrada, trozo a trozo (la señal aún no se ha tocado)
@@ -492,13 +503,15 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
             }
             lpEngine.process (wl + off, wr != nullptr ? wr + off : nullptr, numCh, n);
             if (soloBand >= 0)
+            {
                 for (int ch = 0; ch < numCh; ++ch)
                 {
                     float* d = main.getWritePointer (ch) + off;
                     for (int i = 0; i < n; ++i)
                         d[i] = soloRing[(size_t) ch][(size_t) (((soloWrite + i - delay) % ring + ring) % ring)];
-                    soloFilter.process (d, n, ch);
                 }
+                soloApply (wl + off, wr != nullptr ? wr + off : nullptr, n);
+            }
             soloWrite = (soloWrite + n) % ring;
         }
 
@@ -548,10 +561,8 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         {
             prepareSolo();
             for (int ch = 0; ch < numCh; ++ch)
-            {
                 main.copyFrom (ch, pos, dryChunk, ch, 0, n);
-                soloFilter.process (main.getWritePointer (ch) + pos, n, ch);
-            }
+            soloApply (main.getWritePointer (0) + pos, numCh > 1 ? main.getWritePointer (1) + pos : nullptr, n);
         }
 
         // ganancia de salida con rampa
