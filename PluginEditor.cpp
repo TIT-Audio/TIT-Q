@@ -490,12 +490,15 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     addAndMakeVisible (lpqBox);
     lpqAtt = std::make_unique<ComboAtt> (proc.apvts, "lpq", lpqBox);
 
-    {   // escala de dB (esquina superior derecha): arrastrar arriba/abajo o doble clic y escribir; arranca en el valor elegido en Settings (12 por defecto)
+    {   // selector de escala de dB (esquina superior derecha): ±3 ... ±30 dB, como TIT MB; arranca en el valor elegido en Settings (12 por defecto)
+        const juce::String pm { juce::CharPointer_UTF8 ("\xc2\xb1") };
+        static const int sc[6] = { 3, 6, 12, 18, 24, 30 };
+        for (int k = 0; k < 6; ++k) dbBox.addItem (pm + juce::String (sc[k]) + " dB", k + 1);
         gScale = (double) juce::jlimit (3, 30, TitQProcessor::settingInt ("dbStart", 12));
-        dbBox.value = gScale;
-        dbBox.onChange = [this] (double v) { gScale = v; repaint(); };
-        dbBox.setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
-        dbBox.setTooltip (tr ("Escala de dB: arrastra arriba/abajo o haz doble clic para escribir el valor", "dB scale: drag up/down or double-click to type the value"));
+        int best = 2; for (int k = 0; k < 6; ++k) if (sc[k] <= gScale) best = k;
+        gScale = sc[best];
+        dbBox.setSelectedId (best + 1, juce::dontSendNotification);
+        dbBox.onChange = [this] { static const int s2[6] = { 3, 6, 12, 18, 24, 30 }; const int i = dbBox.getSelectedId() - 1; if (i >= 0 && i < 6) { gScale = s2[i]; repaint(); } };
         addAndMakeVisible (dbBox);
     }
 
@@ -1033,10 +1036,10 @@ float TitQEditor::dbRange() const
 }
 void TitQEditor::growScaleTo (double db)
 {
-    static const double steps[] = { 3, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60 };
+    static const double steps[] = { 3, 6, 12, 18, 24, 30 };
     for (double v : steps)
-        if (v >= db) { if (v > gScale) { gScale = v; dbBox.setValue (v, false); repaint(); } return; }
-    if (gScale < 60.0) { gScale = 60.0; dbBox.setValue (60.0, false); repaint(); }
+        if (v >= db) { if (v > gScale) { gScale = v; dbBox.setSelectedId ((int) (&v - steps) + 1, juce::dontSendNotification); repaint(); } return; }
+    if (gScale < 30.0) { gScale = 30.0; dbBox.setSelectedId (6, juce::dontSendNotification); repaint(); }
 }
 
 // ---------- crear / borrar bandas ----------
@@ -1440,8 +1443,57 @@ bool TitQEditor::keyPressed (const juce::KeyPress& k)
 }
 
 
+int TitQEditor::findDynCurve (juce::Point<float> p) const
+{
+    const auto d = displayArea();
+    if (! d.contains (p)) return -1;
+    const double f = xToFreq (p.x);
+    const float tol = 8.f * (float) scale;
+    int best = -1; float bestDist = 1.0e9f;
+    for (int b = 0; b < kNumBands; ++b)
+    {
+        if (! isBandUsed (b) || ! isBandOn (b) || ! isDynActive (b)) continue;
+        const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+        if (isBoobtec (type) || ! nodeIsDraggableInGain (type)) continue;
+        const float yFull  = dbToY ((float) fullBands[(size_t) b].magnitudeDb (f, viewFs));
+        const float yStill = dbToY ((float) ghostBands[(size_t) b].magnitudeDb (f, viewFs));
+        if (std::abs (yFull - yStill) < 3.f * (float) scale) continue;       // sin sombra visible en esta frecuencia
+        float dist = std::abs (p.y - yFull);
+        if (dist > tol) continue;
+        if (b == selected) dist -= 4.f;                                       // a igualdad, la banda activa
+        if (dist < bestDist) { bestDist = dist; best = b; }
+    }
+    return best;
+}
+
+void TitQEditor::showRangeEditor (int b)
+{
+    if (! isBandUsed (b)) return;
+    const auto n = nodePosition (b);
+    rangeEdit = std::make_unique<juce::TextEditor>();
+    const int w = (int) (70.f * (float) scale), h = (int) (24.f * (float) scale);
+    rangeEdit->setBounds ((int) n.x - w / 2, (int) juce::jlimit (displayArea().getY() + 2.f, displayArea().getBottom() - (float) h - 2.f, n.y - (float) h * 1.5f), w, h);
+    rangeEdit->setJustification (juce::Justification::centred);
+    rangeEdit->setInputRestrictions (7, "0123456789.-");
+    rangeEdit->setTooltip (tr ("Rango dinamico en dB: positivo = upward (sube), negativo = downward (baja)", "Dynamic range in dB: positive = upward (boost), negative = downward (cut)"));
+    rangeEdit->setText (juce::String (proc.apvts.getRawParameterValue (pid (b, "range"))->load(), 1), false);
+    rangeEdit->selectAll();
+    auto close = [this] { if (rangeEdit != nullptr) rangeEdit->setVisible (false); juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<TitQEditor> (this)] { if (safe != nullptr) safe->rangeEdit.reset(); }); };
+    auto finish = [this, b, close] {
+        if (rangeEdit == nullptr || ! rangeEdit->isVisible()) return;
+        const juce::String t = rangeEdit->getText().trim();
+        if (t.containsAnyOf ("0123456789")) setParamGesture (pid (b, "range"), juce::jlimit (-24.f, 24.f, t.getFloatValue()));
+        close();
+    };
+    rangeEdit->onReturnKey = finish; rangeEdit->onFocusLost = finish;
+    rangeEdit->onEscapeKey = close;
+    addAndMakeVisible (*rangeEdit);
+    rangeEdit->grabKeyboardFocus();
+}
+
 void TitQEditor::mouseDown (const juce::MouseEvent& e)
 {
+    dragRangeBand = -1;
     dragBand = -1;
     dragSc = false;
     dragFreqLocked = false; dragPiano = false;
@@ -1476,6 +1528,19 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
 
     // nodos de las bandas creadas (también las apagadas, para poder seleccionarlas)
     const int hit = findNode (e.position);
+    if (hit < 0 && ! e.mods.isAltDown() && ! e.mods.isShiftDown() && ! e.mods.isCommandDown())
+    {   // clic en la curva de rango de una banda dinamica: arrastrar arriba/abajo cambia el rango (encima = upward, debajo = downward)
+        const int cb = findDynCurve (e.position);
+        if (cb >= 0)
+        {
+            multiSel = 0; selectBand (cb);
+            dragRangeBand = cb; dragRangeY0 = e.position.y;
+            dragRange0 = proc.apvts.getRawParameterValue (pid (cb, "range"))->load();
+            proc.apvts.getParameter (pid (cb, "range"))->beginChangeGesture();
+            grabKeyboardFocus(); repaint();
+            return;
+        }
+    }
     if (hit < 0 && displayArea().contains (e.position) && e.mods.isAltDown() && firstFreeBand() >= 0)
     {   // "spectrum grab" (Alt + clic): crea una campana en el pico del espectro más cercano; arrastrar arriba/abajo la sube o la baja
         const double fp = spectrumPeakNear (xToFreq (e.position.x));
@@ -1531,6 +1596,19 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         repaint (displayArea().toNearestInt().expanded (4));
         return;
     }
+    if (dragRangeBand >= 0)
+    {
+        const float dDb = yToDb (e.position.y) - yToDb (dragRangeY0);
+        const float r = juce::jlimit (-24.f, 24.f, std::round ((dragRange0 + dDb) * 10.f) / 10.f);
+        setParam (pid (dragRangeBand, "range"), std::abs (r) < 0.05f ? 0.f : r);
+        if (TitQProcessor::settingInt ("dbGrow", 0) == 1)
+        {
+            const float g = proc.apvts.getRawParameterValue (pid (dragRangeBand, "gain"))->load();
+            if (std::abs (g + r) >= dbRange() - 0.05f) growScaleTo (dbRange() + 0.5);
+        }
+        repaint (displayArea().toNearestInt().expanded (4));
+        return;
+    }
     if (dragSc) { setParam (pid (selected, "scfreq"), xToFreq (e.position.x)); return; }
     if (dragPiano) { setParam (pid (selected, "freq"), (float) pianoSnap (xToFreq (e.position.x))); return; }
     if (dragBand < 0) return;
@@ -1551,6 +1629,7 @@ void TitQEditor::mouseUp (const juce::MouseEvent& e)
 {
     if (dragPiano) { proc.apvts.getParameter (pid (selected, "freq"))->endChangeGesture(); dragPiano = false; return; }
     dragFreqLocked = false;
+    if (dragRangeBand >= 0) { proc.apvts.getParameter (pid (dragRangeBand, "range"))->endChangeGesture(); dragRangeBand = -1; repaint(); return; }
     if (marqueeActive)
     {
         marqueeActive = false;
@@ -1591,9 +1670,8 @@ void TitQEditor::mouseDoubleClick (const juce::MouseEvent& e)
     const int hit = findNode (e.position);
     if (hit < 0)
     {
-        if (displayArea().contains (e.position))
-        {
-        }
+        const int cb = findDynCurve (e.position);
+        if (cb >= 0) { selectBand (cb); showRangeEditor (cb); return; }
         return;
     }
     if (cfg.bandDoubleClick == "ToggleOnOff")  toggleParam (pid (hit, "on"));
@@ -1947,6 +2025,16 @@ void TitQEditor::paint (juce::Graphics& g)
         g.setColour (kPink2.withAlpha (0.85f));
         g.drawLine (node.x, node.y, node.x, y1, 2.f * s);
         g.fillEllipse (node.x - 3.5f * s, y1 - 3.5f * s, 7.f * s, 7.f * s);
+        // asa de la curva de rango (la sombra): se arrastra arriba/abajo; encima de la ganancia = upward, debajo = downward
+        const float yT = dbToY (st.gain + rangeDyn);
+        g.setColour (kPink2.withAlpha (b == selected ? 0.95f : 0.55f));
+        g.drawEllipse (node.x - 5.f * s, yT - 5.f * s, 10.f * s, 10.f * s, 1.4f * s);
+        if (dragRangeBand == b)
+        {
+            g.setFont (juce::Font (juce::FontOptions (12.f * s, juce::Font::bold)));
+            g.setColour (juce::Colours::white);
+            g.drawText ((rangeDyn > 0.f ? "upward +" : "downward ") + juce::String (rangeDyn, 1) + " dB", (int) (node.x + 10.f * s), (int) (yT - 8.f * s), (int) (130.f * s), (int) (16.f * s), juce::Justification::centredLeft);
+        }
     }
 
     // nodos: solo las bandas creadas (las apagadas se ven huecas y tenues; doble clic las enciende)
