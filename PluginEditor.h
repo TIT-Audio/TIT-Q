@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
@@ -33,12 +34,15 @@ private:
         TitLaf();
         void drawLabel (juce::Graphics&, juce::Label&) override;
         void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
+        void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider&) override;
     };
 
     // Slider cuyo recorrido (de tope a tope) puede acotarse a [lo, hi]: el mando llega al tope justo en esos valores
     struct LimitedSlider : juce::Slider
     {
         double lo = -1.0, hi = -1.0;    // hi <= lo: sin acotar
+        std::function<void()> onDblClick;   // doble clic: el editor abre la caja para escribir el valor
+        void mouseDoubleClick (const juce::MouseEvent& e) override { if (onDblClick) onDblClick(); else juce::Slider::mouseDoubleClick (e); }
         bool limited() const noexcept { return hi > lo; }
         double valueToProportionOfLength (double v) override
         {
@@ -80,6 +84,12 @@ private:
 
     int  boobStepped = 0;     // 0 = no; 1 = BOOBTEC Low (4 pasos); 2 = BOOBTEC High (7 pasos)              // el mando de frecuencia esta en modo BOOBTEC (4 pasos 20/30/60/100)
     void setBoobtecFreqKnob (int mode);
+    void showValueEditor (int k);
+    std::vector<std::pair<int, juce::Rectangle<int>>> knobCaps;   // mando -> zona de su rotulo (se dibuja a mano debajo del mando)
+    juce::Label valueEd; int editKnob = -1;
+    float opPanel = 0.30f, opFill = 1.f, opShadow = 1.f;          // opacidades editables en Ajustes
+    bool panelClosed = false;
+    juce::TextButton closeBtn { "x" };
     void timerCallback() override;
     void selectBand (int b);
     void updateEnabledStates();
