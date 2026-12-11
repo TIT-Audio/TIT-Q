@@ -44,6 +44,15 @@ All trademarks belong to their owners; TIT Q is not affiliated with or endorsed 
 ## Resumen en español
 TIT Q es un ecualizador gratuito de 10 bandas (VST3 y AU) con dinámica por banda, sidechain, bandas de carácter medidas (SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC) y fase **mínima, lineal o mixta**. Se empieza sin bandas: un clic en la gráfica crea una. Licencia AGPLv3.
 
+## SL TIT (Bell / High-pass / Low-pass / Low Shelf / High Shelf)
+
+SL TIT is a submenu. All the curves were measured on the reference console channel strip with pink noise:
+
+- **Bell**: as before (Q between 0.303 and 2.254).
+- **High-pass**: 3-pole (18 dB/oct) filter, the frequency is the -3 dB point (16 to 415 Hz).
+- **Low-pass**: 2-pole (12 dB/oct) filter, the frequency is the -3 dB point (3 to 20 kHz).
+- **Low Shelf** (30 to 450 Hz) and **High Shelf** (1.5 to 16 kHz): shelves with a fixed gentle slope. The frequency you set is the knob frequency of the original, which is not the corner of the shelf: the plugin converts it with the measured tables (for example the 30 Hz position has its corner near 80 Hz).
+
 ## BOOBTEC (Low / High)
 BOOBTEC is a submenu in the curve list with two bands:
 - **Low**: the bass band (20/30/60/100 Hz steps, BOOB and ATTIT), measured against the reference unit.

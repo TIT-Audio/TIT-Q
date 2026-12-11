@@ -8,12 +8,16 @@ namespace titq
 enum BandType
 {
     Bell = 0, LowShelf, HighShelf, LowCut, HighCut, TiltShelf, TiltFlat,
-    SLTIT, BOOBTEC, TITSKY, TIT250, APTIT, Notch, BandPass, AllPass, BOOBTECHigh, NumBandTypes
+    SLTIT, BOOBTEC, TITSKY, TIT250, APTIT, Notch, BandPass, AllPass, BOOBTECHigh,
+    SLTITLowCut, SLTITHighCut, SLTITLowShelf, SLTITHighShelf, NumBandTypes
 };
 
 // curvas que no tienen ganancia (no se pueden hacer dinamicas ni se arrastran en vertical): cortes, notch, band pass y all pass
 inline bool isBoobtec (int t) noexcept { return t == BOOBTEC || t == BOOBTECHigh; }
-inline bool typeHasNoGain (int t) { return t == LowCut || t == HighCut || t == Notch || t == BandPass || t == AllPass; }
+inline bool isSltitCut (int t) noexcept { return t == SLTITLowCut || t == SLTITHighCut; }
+inline bool isSltitShelf (int t) noexcept { return t == SLTITLowShelf || t == SLTITHighShelf; }
+inline bool isSltit (int t) noexcept { return t == SLTIT || isSltitCut (t) || isSltitShelf (t); }
+inline bool typeHasNoGain (int t) { return t == LowCut || t == HighCut || t == Notch || t == BandPass || t == AllPass || isSltitCut (t); }
 
 // ---- Constantes de las emulaciones (ajustables) ----
 constexpr double kSltitQMin   = 0.303;   // Q más ancha de SLTIT
@@ -48,6 +52,23 @@ inline void titSkyShape (double gainDb, double& fMul, double& q) noexcept
 constexpr double kBoobtecDbPerStep    = 1.66;  // mando BOOB 0..10 -> 0..16.6 dB
 constexpr double kBoobtecAttDbPerStep = 2.04;  // mando ATTIT 0..10 -> 0..-20.4 dB
 constexpr double kBoobtecBoostQ = 0.445, kBoobtecAttQ = 0.43, kBoobtecBellQ = 0.73;
+// SL TIT: filtros de corte y shelves (medidos sobre el original con ruido rosa).
+// Corte grave: Butterworth de 3 polos (18 dB/oct), frecuencia = punto de -3 dB (16..415 Hz).
+// Corte agudo: 2 polos (12 dB/oct), frecuencia = punto de -3 dB (3..20 kHz).
+// Shelves: Q 0.52 (graves) y 0.50 (agudos); la frecuencia del mando no es la esquina del shelf, se traduce con las tablas medidas.
+constexpr double kSltitHpMin = 16.0, kSltitHpMax = 415.0, kSltitLpMin = 3000.0, kSltitLpMax = 20000.0;
+constexpr double kSltitLowShelfQ = 0.52, kSltitHighShelfQ = 0.50;
+constexpr double kSltitLfLabel[3] = { 30.0, 82.0, 304.0 },     kSltitLfCorner[3] = { 81.0, 175.0, 498.0 };
+constexpr double kSltitHfLabel[3] = { 1890.0, 6370.0, 14620.0 }, kSltitHfCorner[3] = { 664.0, 2094.0, 5830.0 };
+inline double sltitShelfCorner (const double* label, const double* corner, double f) noexcept
+{
+    if (f <= label[0]) return f * corner[0] / label[0];
+    if (f >= label[2]) return f * corner[2] / label[2];
+    const int i = f <= label[1] ? 0 : 1;
+    const double t = std::log (f / label[i]) / std::log (label[i + 1] / label[i]);
+    return std::exp (std::log (corner[i]) + t * std::log (corner[i + 1] / corner[i]));
+}
+
 // BOOBTEC High (banda de agudos): modelo medido contra el original (ruido rosa); incluye curvas de los mandos y la interaccion Boost+Atten.
 constexpr double kBoobHighSteps[7] = { 3000.0, 4000.0, 5000.0, 8000.0, 10000.0, 12000.0, 16000.0 };
 constexpr double kBoobHighAttSteps[3] = { 5000.0, 10000.0, 20000.0 };
@@ -302,6 +323,25 @@ public:
                     add (Biquad::cutSection (C, secs[k].w0, secs[k].q, s.type == LowCut));
                 break;
             }
+
+            case SLTITLowCut:
+            case SLTITHighCut:
+            {
+                const bool lc = s.type == SLTITLowCut;
+                const double fcut = lc ? std::clamp (f, kSltitHpMin, kSltitHpMax) : std::clamp (f, kSltitLpMin, std::min (kSltitLpMax, nyq));
+                CutSec secs[8];
+                const int cnt = cutPrototype (lc ? 18.0 : 12.0, secs);
+                const double C = 1.0 / std::tan (kPi * fcut / fs);
+                for (int k = 0; k < cnt; ++k)
+                    add (Biquad::cutSection (C, secs[k].w0, secs[k].q, lc));
+                break;
+            }
+            case SLTITLowShelf:
+                add (Biquad::lowShelf (fs, std::clamp (sltitShelfCorner (kSltitLfLabel, kSltitLfCorner, std::clamp (f, 30.0, 450.0)), 10.0, nyq), kSltitLowShelfQ, g));
+                break;
+            case SLTITHighShelf:
+                add (Biquad::highShelf (fs, std::clamp (sltitShelfCorner (kSltitHfLabel, kSltitHfCorner, std::clamp (f, 1500.0, 16000.0)), 10.0, nyq), kSltitHighShelfQ, g));
+                break;
 
             case Notch:    add (Biquad::notch    (fs, f, q)); break;
             case BandPass: add (Biquad::bandpass (fs, f, q)); break;

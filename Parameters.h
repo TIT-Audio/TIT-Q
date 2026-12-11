@@ -9,7 +9,8 @@ constexpr int kNumBands = 15;   // hasta 15 bandas (los proyectos y presets de 1
 inline const juce::StringArray& typeNames()
 {
     static const juce::StringArray n { "Bell", "Low Shelf", "High Shelf", "Low Cut", "High Cut",
-                                       "Tilt Shelf", "Tilt Flat", "SL TIT", "BOOBTEC", "TIT SKY", "TIT 250", "AP TIT", "Notch", "Band Pass", "All Pass", "BOOBTEC High" };
+                                       "Tilt Shelf", "Tilt Flat", "SL TIT", "BOOBTEC", "TIT SKY", "TIT 250", "AP TIT", "Notch", "Band Pass", "All Pass", "BOOBTEC High",
+                                       "SL TIT Low Cut", "SL TIT High Cut", "SL TIT Low Shelf", "SL TIT High Shelf" };
     return n;
 }
 

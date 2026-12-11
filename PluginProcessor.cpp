@@ -207,7 +207,7 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
         // filtros de corte: la frecuencia (en escala logarítmica) y la pendiente se acercan al valor pedido en ~20 ms,
         // así mover el corte o cambiar el slope no produce clics
         BandSettings sm = s;
-        if (s.type == LowCut || s.type == HighCut)
+        if (s.type == LowCut || s.type == HighCut || isSltitCut (s.type))
         {
             if (rt.sType != s.type || rt.sFreq < 0.0)
             {

@@ -673,10 +673,17 @@ void TitQEditor::showTypeMenu()
     const int cur = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
     juce::PopupMenu m;
     static const int standard[] = { Bell, LowShelf, LowCut, HighShelf, HighCut, Notch, BandPass, TiltShelf, TiltFlat, AllPass };
-    static const int emu[] = { SLTIT, TITSKY, TIT250, APTIT };
+    static const int emu[] = { TITSKY, TIT250, APTIT };
     for (int t : standard) m.addItem (t + 1, typeNames()[t], true, t == cur);
     m.addSeparator();
     for (int t : emu) m.addItem (t + 1, typeNames()[t], true, t == cur);
+    juce::PopupMenu sl;
+    sl.addItem (SLTIT + 1, "Bell", true, cur == SLTIT);
+    sl.addItem (SLTITLowCut + 1, tr ("Corte graves (HPF)", "High-pass (HPF)"), true, cur == SLTITLowCut);
+    sl.addItem (SLTITHighCut + 1, tr ("Corte agudos (LPF)", "Low-pass (LPF)"), true, cur == SLTITHighCut);
+    sl.addItem (SLTITLowShelf + 1, "Low Shelf", true, cur == SLTITLowShelf);
+    sl.addItem (SLTITHighShelf + 1, "High Shelf", true, cur == SLTITHighShelf);
+    m.addSubMenu ("SL TIT", sl, true, nullptr, isSltit (cur));
     juce::PopupMenu boob;
     boob.addItem (BOOBTEC + 1, "Low", true, cur == BOOBTEC);
     boob.addItem (BOOBTECHigh + 1, "High", true, cur == BOOBTECHigh);
