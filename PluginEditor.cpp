@@ -548,6 +548,23 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     chBox.addItemList (juce::StringArray { "ST", "M", "S", "L", "R" }, 1);
     chBox.setTooltip (tr ("Modo de canal: ST = estereo, M = mid, S = side, L = solo izquierdo, R = solo derecho", "Channel mode: ST = stereo, M = mid, S = side, L = left only, R = right only"));
     addAndMakeVisible (chBox);
+    // con varias bandas seleccionadas, On / Solo / Dyn / SP se aplican a todas a la vez
+    auto groupApply = [this] (juce::Button& btn, const char* name)
+    {
+        btn.onClick = [this, &btn, name]
+        {
+            if (! (multiSel & (1u << selected))) return;
+            const float v = btn.getToggleState() ? 1.f : 0.f;
+            for (int b = 0; b < kNumBands; ++b)
+            {
+                if (b == selected || ! (multiSel & (1u << b)) || ! isBandUsed (b)) continue;
+                if ((! std::strcmp (name, "dyn") || ! std::strcmp (name, "sp")) && typeHasNoGain ((int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load()))) continue;
+                setParamGesture (pid (b, name), v);
+            }
+            repaint();
+        };
+    };
+    groupApply (onBtn, "on"); groupApply (soloBtn, "solo"); groupApply (dynBtn, "dyn"); groupApply (spBtn, "sp");
     addAndMakeVisible (typeBox); addAndMakeVisible (onBtn); addAndMakeVisible (soloBtn); addAndMakeVisible (dynBtn); addAndMakeVisible (spBtn);
     spBtn.setTooltip (tr ("SP = dinamica espectral: reduce solo las frecuencias de la banda que sobresalen (anade latencia mientras se use)", "SP = spectral dynamics: reduces only the frequencies of the band that stick out (adds latency while in use)"));
     addAndMakeVisible (scSrcBox); addAndMakeVisible (dirBox); addAndMakeVisible (freeBtn);
@@ -939,7 +956,8 @@ void TitQEditor::showBandContextMenu (int b)
     m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (mp.x, mp.y, 1, 1)), [safe, b, sv] (int r)
     {
         if (safe == nullptr || r <= 0) return;
-        if (r == 1) safe->toggleParam (pid (b, "on"));
+        if (r == 1) { const bool grp = (safe->multiSel & (1u << b)) != 0; const float nv = safe->proc.apvts.getRawParameterValue (pid (b, "on"))->load() > 0.5f ? 0.f : 1.f;
+            for (int k = 0; k < kNumBands; ++k) if ((k == b || (grp && (safe->multiSel & (1u << k)))) && safe->isBandUsed (k)) safe->setParamGesture (pid (k, "on"), nv); }
         else if (r == 2) safe->toggleParam (pid (b, "solo"));
         else if (r == 4) safe->toggleParam (pid (b, "dyn"));
         else if (r == 5) safe->toggleParam (pid (b, "sp"));
