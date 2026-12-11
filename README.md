@@ -1,6 +1,6 @@
 # TIT Q
 
-**Free 32-band equaliser (VST3 for Windows and macOS, AU for macOS)** with dynamic bands, spectral dynamics (SP), measured analogue-style character curves, sidechain (internal, external or free band) and **minimum, linear or mixed phase**. No registration, no ads, no limits.
+**Free 32-band equaliser (VST3 for Windows and macOS, AU for macOS)** with per-band dynamics, spectral dynamics (SP), curves measured on classic analogue equalisers, sidechain (internal, external, free detection band or another band), lookahead, stereo width, undo/redo, A/B, auto gain and **minimum, linear or mixed phase**. Free, open source (AGPLv3), no registration, no ads.
 
 ![TIT Q with EQ curve and live spectrum](docs/tit-q.jpg)
 
@@ -17,7 +17,7 @@
 - Display: dB scale from ±3 to ±30 (fixed or growing while you drag), FFT or RTA analyser; startup scale and analyser are set in Settings.
 - Stereo, Mid/Side or L/R processing, solo per band, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
 - Clean start: no bands. One click on an empty part of the graph creates a band in the first free slot; double-click switches it on or off. A click at the very low end creates a high-pass; at the high end, a low-pass.
-- Presets (`.json`), with a default preset, and a Settings button for click actions.
+- Presets (`.titq`, full state of all bands), a default click-action preset and a Settings button (click zones, colours, dB scale, analyser, frequency range, auto gain).
 
 ## Phase
 - **Min**: minimum phase, with optional oversampling.

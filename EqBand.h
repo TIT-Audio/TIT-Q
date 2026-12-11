@@ -24,7 +24,7 @@ inline bool typeHasNoGain (int t) { return t == LowCut || t == HighCut || t == N
 // ---- Constantes de las emulaciones (ajustables) ----
 constexpr double kSltitQMin   = 0.303;   // Q más ancha de SLTIT
 constexpr double kSltitQMax   = 2.254;   // Q más estrecha de SLTIT
-constexpr double kTit250QMin  = 0.393;   // Q más ancha de TIT 250
+constexpr double kTit250QMin  = 0.393;   // Q más ancha de TIT 250 (medida)
 constexpr double kTit250QMax  = 2.121;   // Q más estrecha de TIT 250
 constexpr double kTitSkyStartHz = 11831.67; // frecuencia de partida de TIT SKY al elegir ese tipo
 constexpr double kTitSkyMaxDb   = 10.14;    // tope de ganancia de TIT SKY
