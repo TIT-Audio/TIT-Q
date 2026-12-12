@@ -1318,7 +1318,7 @@ void TitQEditor::layoutPanel()
     for (int i : { kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens }) k3[i] = spOn;
     k3[kSpScFreq] = k3[kSpScQ] = spFreeOn;
 
-    for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); knobs[(size_t) i].l.setText (knobCaption (i), juce::dontSendNotification); }
+    for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); { auto cap = knobCaption (i); if (k3[i] && cap.startsWith ("SP ")) cap = cap.substring (3); knobs[(size_t) i].l.setText (cap, juce::dontSendNotification); } }
     if (boobHigh) { knobs[kQ].l.setText (tr ("Ancho", "Bandwidth"), juce::dontSendNotification); knobs[kSlope].l.setText ("Attit Sel", juce::dontSendNotification); }
     juce::Component* const panelComps[] = { &typeBtn, &onBtn, &soloBtn, &dynBtn, &spBtn, &chBox, &prevBtn, &nextBtn, &bandBtn, &closeBtn, &slopeBox, &expandBtn,
                                             &scSrcBox, &dirBox, &freeBtn, &spDirBox, &spSrcBox, &spFreeBtn, &spTiltBtn, &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn };
