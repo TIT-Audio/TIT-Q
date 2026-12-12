@@ -80,7 +80,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "dyn"), 1 }, n + "Dynamic", false));
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { pid (b, "dyndir"), 1 }, n + "Dynamic Direction",
                     juce::StringArray { "Above", "Below" }, 0));
-        layout.add (makeFloat (pid (b, "range"),   n + "Range",     -24.f, 24.f, -6.f,  0.f,   "dB", 3, 0.1f));
+        layout.add (makeFloat (pid (b, "range"),   n + "Range",     -24.f, 24.f, -2.f,  0.f,   "dB", 3, 0.1f));
         layout.add (makeFloat (pid (b, "thr"),     n + "Threshold", -80.f, 0.f,   -30.f, 0.f,   "dB", 3, 0.1f));
         layout.add (makeFloat (pid (b, "ratio"),   n + "Ratio",      1.f,  20.f,   4.f,  4.f,   ":1", 3, 0.1f));
         layout.add (makeFloat (pid (b, "attack"),  n + "Attack",     0.1f, 300.f,  10.f, 20.f,  "ms", 2, 0.f));
@@ -95,7 +95,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
             auto attrs = juce::AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return v > -0.05f ? juce::String ("Auto") : trimNum (v, 3) + " dB"; });
             layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { pid (b, "spthr"), 1 }, n + "SP Threshold", r, 0.f, attrs));
         }
-        layout.add (makeFloat (pid (b, "spdepth"), n + "SP Range",     -24.f, 24.f,  -6.f, 0.f,  "dB", 3, 0.1f));   // negativo recorta, positivo realza
+        layout.add (makeFloat (pid (b, "spdepth"), n + "SP Range",     -24.f, 24.f,  -2.f, 0.f,  "dB", 3, 0.1f));   // negativo recorta, positivo realza
         layout.add (makeFloat (pid (b, "spratio"), n + "SP Ratio",     1.f,  20.f,   4.f,  4.f,  ":1", 3, 0.1f));
         layout.add (makeFloat (pid (b, "spknee"),  n + "SP Knee",      0.f,  30.f,   6.f,  0.f,  "dB", 3, 0.1f));
         layout.add (makeFloat (pid (b, "spatt"),   n + "SP Attack",    1.f,  500.f,  20.f, 50.f, "ms", 2, 0.f));

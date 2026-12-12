@@ -438,9 +438,14 @@ public:
             case HighShelf:
             {
                 const int sec = std::clamp ((int) std::lround (s.slope / 12.0), 1, kMaxStages);
+                // La Q de los shelves se comporta como la pendiente S del shelf clasico (Q = S): Q 1 = flanco sin resonancia (Q de polos 0.7071);
+                // coincide con el de referencia (Q 0.5 y +2 dB dan 0.5; Q 1 da 0.7071). Q de polos = 1/sqrt((A+1/A)(1/S-1)+2)
+                const double gs = g / sec, As = std::pow (10.0, gs / 40.0);
+                const double rad = std::max (0.01, (As + 1.0 / As) * (1.0 / q - 1.0) + 2.0);
+                const double qs = 1.0 / std::sqrt (rad);
                 for (int i = 0; i < sec; ++i)
-                    add (s.type == LowShelf ? Biquad::lowShelf  (fs, f, q, g / sec)
-                                            : Biquad::highShelf (fs, f, q, g / sec));
+                    add (s.type == LowShelf ? Biquad::lowShelf  (fs, f, qs, gs)
+                                            : Biquad::highShelf (fs, f, qs, gs));
                 break;
             }
 

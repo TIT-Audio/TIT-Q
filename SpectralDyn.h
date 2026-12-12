@@ -130,7 +130,7 @@ public:
     // peso (0..1) de la zona de una banda en una frecuencia (la interfaz lo usa para dibujar la sombra)
     static double zoneWeight (const SpBand& b, double f)
     {
-        if (f < b.lo || f > b.hi) return 0.0;
+        if ((b.lo > 20.0 && f < b.lo) || (b.hi < 20000.0 && f > b.hi)) return 0.0;   // 20..20000 = sin limite (el borde no recorta el shelf)
         const double oct = std::log2 (std::max (f, 1.0) / std::max (b.freq, 1.0));
         const double bw = std::max (0.15, 2.0 * std::asinh (1.0 / (2.0 * std::max (0.1, b.q))) / std::log (2.0));   // ancho en octavas
         double x;
@@ -146,7 +146,7 @@ public:
         double edge = 1.0;
         const double eo = 1.0 / 3.0;
         const double dl = std::log2 (f / std::max (b.lo, 1.0)), dh = std::log2 (std::max (b.hi, 1.0) / f);
-        if (dl < eo) edge = std::min (edge, dl / eo);
+        if (dl < eo && b.lo > 20.0) edge = std::min (edge, dl / eo);
         if (dh < eo && b.hi < 20000.0) edge = std::min (edge, dh / eo);
         return w * std::clamp (edge, 0.0, 1.0);
     }

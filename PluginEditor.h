@@ -3,6 +3,69 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
+// Selector de canal (como Pro-Q): boton con icono de dos circulos, punto de color y nombre; el desplegable lista Left/Right/Stereo/Mid/Side con sus iconos
+// Ids del ComboBox: 1 ST, 2 M, 3 S, 4 L, 5 R (= valor de chmode + 1)
+class ChannelBox : public juce::ComboBox
+{
+public:
+    static juce::Colour dotColour (int id)
+    {   switch (id) { case 4: return juce::Colours::white; case 5: return juce::Colour (0xffff4a4a); case 1: return juce::Colour (0xffffb020);
+                      case 2: return juce::Colour (0xff3fd75a); default: return juce::Colour (0xff3aa0ff); } }
+    static juce::String nameOf (int id)
+    {   switch (id) { case 4: return "Left"; case 5: return "Right"; case 1: return "Stereo"; case 2: return "Mid"; default: return "Side"; } }
+    // icono: dos circulos solapados; segun el modo se resalta la parte que se procesa
+    static void drawIcon (juce::Graphics& g, juce::Rectangle<float> r, int id, juce::Colour col)
+    {
+        const float d = r.getHeight() * 0.72f, off = r.getWidth() * 0.22f;
+        const float cy = r.getCentreY() - d * 0.5f;
+        const juce::Rectangle<float> a (r.getCentreX() - off - d * 0.5f + off * 0.0f, cy, d, d), b (r.getCentreX() + off - d * 0.5f, cy, d, d);
+        const auto dim = col.withAlpha (0.45f);
+        juce::Path pa, pb; pa.addEllipse (a); pb.addEllipse (b);
+        const float th = juce::jmax (1.f, r.getHeight() * 0.09f);
+        if (id == 2 || id == 3)   // Mid: la zona comun rellena; Side: las zonas de los lados rellenas
+        {
+            juce::Path both; both.addEllipse (a); both.addEllipse (b);
+            if (id == 3) { g.setColour (col.withAlpha (0.55f)); g.fillPath (both, juce::AffineTransform()); }   // (relleno par/impar: abajo se recorta la zona comun)
+            else         { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (pa); juce::Path lens = pb; g.setColour (col.withAlpha (0.65f)); g.fillPath (lens); }
+            if (id == 3) { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (pa); g.setColour (juce::Colour (0xff10040b)); g.fillPath (pb); g.setColour (col.withAlpha (0.9f)); g.strokePath (pb, juce::PathStrokeType (th)); }
+        }
+        g.setColour (id == 4 || id == 1 || id == 2 || id == 3 ? col : dim); g.strokePath (pa, juce::PathStrokeType (th));
+        g.setColour (id == 5 || id == 1 || id == 2 || id == 3 ? col : dim); g.strokePath (pb, juce::PathStrokeType (th));
+    }
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced (0.5f);
+        const auto pink = juce::Colour (0xffff3fb0);
+        g.setColour (juce::Colour (0xff10040b).withAlpha (0.85f)); g.fillRoundedRectangle (r, 5.f);
+        g.setColour (pink.withAlpha (isMouseOver() ? 0.95f : 0.6f)); g.drawRoundedRectangle (r, 5.f, 1.f);
+        const int id = juce::jlimit (1, 5, getSelectedId() > 0 ? getSelectedId() : 1);
+        const float h = r.getHeight();
+        drawIcon (g, { r.getX() + 6.f, r.getY(), h * 1.25f, h }, id, juce::Colours::white);
+        const float dx = r.getX() + 6.f + h * 1.25f + 4.f;
+        g.setColour (dotColour (id)); g.fillEllipse (dx, r.getCentreY() - h * 0.11f, h * 0.22f, h * 0.22f);
+        g.setColour (juce::Colours::white); g.setFont (juce::Font (juce::FontOptions (h * 0.52f, juce::Font::bold)));
+        g.drawText (nameOf (id), juce::Rectangle<float> (dx + h * 0.22f + 5.f, r.getY(), r.getRight() - dx - h * 0.22f - 8.f, h), juce::Justification::centredLeft);
+    }
+    void showPopup() override
+    {
+        juce::PopupMenu m;
+        m.setLookAndFeel (&getLookAndFeel());
+        const int h = getHeight();
+        for (int id : { 4, 5, 1, 2, 3 })
+        {
+            juce::Image img (juce::Image::ARGB, h * 2 + 8, h, true);
+            { juce::Graphics g (img); drawIcon (g, { 0.f, 0.f, (float) h * 1.25f, (float) h }, id, juce::Colours::white);
+              g.setColour (dotColour (id)); g.fillEllipse ((float) h * 1.25f + 4.f, (float) h * 0.5f - (float) h * 0.11f, (float) h * 0.22f, (float) h * 0.22f); }
+            juce::PopupMenu::Item it (nameOf (id));
+            it.itemID = id; it.isTicked = (getSelectedId() == id);
+            it.image = std::make_unique<juce::DrawableImage> (img);
+            m.addItem (it);
+        }
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()).withPreferredPopupDirection (juce::PopupMenu::Options::PopupDirection::upwards),
+                         [safe = juce::Component::SafePointer<ChannelBox> (this)] (int r) { if (r > 0 && safe != nullptr) safe->setSelectedId (r, juce::sendNotificationSync); });
+    }
+};
+
 class TitQEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -84,13 +147,16 @@ private:
 
     int  boobStepped = 0;     // 0 = no; 1 = BOOBTEC Low (4 pasos); 2 = BOOBTEC High (7 pasos)              // el mando de frecuencia esta en modo BOOBTEC (4 pasos 20/30/60/100)
     void setBoobtecFreqKnob (int mode);
-    void showValueEditor (int k);
+    void showValueEditor (int k, juce::Rectangle<int> over = {});
     void edgeGrow (bool atEdge);          // la escala de dB sube un paso solo si se mantiene el arrastre en el borde un rato (como Pro-Q, sin disparar)
     juce::uint32 edgeSince = 0, shrinkSince = 0; int growMs = 600, animMs = 400; bool shrinkOn = true; double baseScale = 12.0;   // baseScale: escala elegida a mano / de arranque (la escala no baja de ahi)
     void edgeShrink();
     void showScale();
     std::vector<std::pair<int, juce::Rectangle<int>>> knobCaps;   // mando -> zona de su rotulo (se dibuja a mano debajo del mando)
     juce::Label valueEd; int editKnob = -1;
+    int holdBand = -1; juce::uint32 holdUntil = 0; int popupMs = 800;   // indicador del nodo que se queda un momento
+    bool nodePopup (int pb, juce::Rectangle<float>& box, juce::String* txt, int* knobOf, int& n) const;
+    int popupBand() const;
     float opPanel = 0.30f, opFill = 1.f, opShadow = 1.f, opNode = 0.45f;          // opacidades editables en Ajustes
     bool panelClosed = false; int sectionSel = 1;   // seccion abierta del panel: 1 dinamica, 2 SP
     juce::TextButton closeBtn { "x" };
@@ -140,6 +206,8 @@ private:
 
     // geometría de la gráfica
     juce::Rectangle<float> displayArea() const;
+    static void scEdges (double f0, double q, double& f1, double& f2);
+    void scApply (const juce::String& fId, const juce::String& qId, double f1, double f2);
     juce::Rectangle<float> scStrip() const;   // barra inferior del sidechain libre
     float freqToX (float f) const;
     float xToFreq (float x) const;
@@ -162,6 +230,7 @@ private:
     TitLaf laf;
     juce::Image background;
     double scale = 1.0;
+    double panelScale = 1.0;   // escala fija del panel de la banda
     double viewFs = 44100.0;     // frecuencia de muestreo real del filtrado (con oversampling) para dibujar la curva
 
     // globales
@@ -178,7 +247,8 @@ private:
     // banda seleccionada
     int selected = 0;
     std::array<juce::TextButton, titq::kNumBands> bandButtons;
-    juce::ComboBox typeBox, scSrcBox, dirBox, chBox, spDirBox, spSrcBox;
+    juce::ComboBox typeBox, scSrcBox, dirBox, spDirBox, spSrcBox;
+    ChannelBox chBox;
     juce::TextButton undoBtn { "Undo" }, redoBtn { "Redo" }, abBtn { "A" }, abCopyBtn { "A>B" };
     juce::ToggleButton agBtn { "Auto Gain" };
     std::unique_ptr<ButtonAtt> agAtt;
@@ -235,7 +305,7 @@ private:
     bool marqueeActive = false, marqueeMoved = false, marqueeAdd = false;
     juce::Point<float> marqueeStart, marqueeNow;
     float dragStartY = 0.f, dragBoost0 = 0.f;   // BOOBTEC: arrastrar el nodo arriba/abajo mueve el control Boost (BOOB)
-    bool dragSc = false; float dragScY0 = 0.f, dragScQ0 = 1.f; juce::String dragScF, dragScQid;
+    bool dragSc = false; int dragScMode = 0; float dragScMx0 = 0.f; double dragScF1 = 100.0, dragScF2 = 1000.0; juce::String dragScF, dragScQid;
     bool meterOn = true; juce::TextButton meterBtn { "M" };
     // cache de curvas: se recalculan en el temporizador (y solo si la banda cambio), no en cada repintado
     struct CurveSig { titq::BandSettings live, still, full; double scL = 0, scS = 0, scF = 0; bool valid = false; };
