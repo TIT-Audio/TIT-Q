@@ -2209,21 +2209,22 @@ void TitQEditor::applyRangeEditor()
     if (rangeEdit == nullptr || ! rangeEdit->isVisible()) return;
     const juce::String t = rangeEdit->getText().trim();
     if (t.containsAnyOf ("0123456789") && rangeEditBand >= 0)
-        setParamGesture (pid (rangeEditBand, "range"), juce::jlimit (-24.f, 24.f, t.getFloatValue()));
+        setParamGesture (pid (rangeEditBand, rangeEditSp ? "spdepth" : "range"), juce::jlimit (-24.f, 24.f, t.getFloatValue()));
     closeRangeEditor();
 }
 
-void TitQEditor::showRangeEditor (int b)
+void TitQEditor::showRangeEditor (int b, bool sp)
 {
     if (! isBandUsed (b)) return;
+    rangeEditSp = sp;
     const auto n = nodePosition (b);
     rangeEdit = std::make_unique<juce::TextEditor>();
     const int w = (int) (70.f * (float) scale), h = (int) (24.f * (float) scale);
     rangeEdit->setBounds ((int) n.x - w / 2, (int) juce::jlimit (displayArea().getY() + 2.f, displayArea().getBottom() - (float) h - 2.f, n.y - (float) h * 1.5f), w, h);
     rangeEdit->setJustification (juce::Justification::centred);
     rangeEdit->setInputRestrictions (7, "0123456789.-");
-    rangeEdit->setTooltip (tr ("Rango dinámico en dB: positivo (+) sube, negativo (-) baja", "Dynamic range in dB: positive (+) boosts, negative (-) cuts"));
-    rangeEdit->setText (juce::String (proc.apvts.getRawParameterValue (pid (b, "range"))->load(), 1), false);
+    rangeEdit->setTooltip (sp ? tr ("Rango del SP en dB: negativo (-) recorta, positivo (+) realza", "SP range in dB: negative (-) cuts, positive (+) boosts") : tr ("Rango dinámico en dB: positivo (+) sube, negativo (-) baja", "Dynamic range in dB: positive (+) boosts, negative (-) cuts"));
+    rangeEdit->setText (juce::String (proc.apvts.getRawParameterValue (pid (b, sp ? "spdepth" : "range"))->load(), 1), false);
     rangeEdit->selectAll();
     rangeEditBand = b;
     rangeEdit->onReturnKey = [this] { applyRangeEditor(); };
@@ -2508,7 +2509,10 @@ void TitQEditor::mouseDoubleClick (const juce::MouseEvent& e)
     if (hit < 0)
     {
         const int cb = findDynCurve (e.position);
-        if (cb >= 0) { selectBand (cb); showRangeEditor (cb); return; }
+        if (cb >= 0) { selectBand (cb); showRangeEditor (cb, false); return; }
+        float spw = 0.f;
+        const int sb = findSpCurve (e.position, spw);
+        if (sb >= 0) { selectBand (sb); showRangeEditor (sb, true); return; }   // doble clic en el borde de la sombra azul del SP: escribir su rango
         if (displayArea().contains (e.position) && createNewBandAt (e.position) >= 0) lastCreateMs = juce::Time::getMillisecondCounter();   // doble clic en vacío: crea la banda donde se pulsa
         return;
     }
