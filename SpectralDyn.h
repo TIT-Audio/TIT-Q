@@ -132,15 +132,15 @@ public:
     {
         if ((b.lo > 20.0 && f < b.lo) || (b.hi < 20000.0 && f > b.hi)) return 0.0;   // 20..20000 = sin limite (el borde no recorta el shelf)
         const double oct = std::log2 (std::max (f, 1.0) / std::max (b.freq, 1.0));
-        const double bw = std::max (0.15, 2.0 * std::asinh (1.0 / (2.0 * std::max (0.1, b.q))) / std::log (2.0));   // ancho en octavas
-        double x;
+
         double w;
         if (b.shape == 1 || b.shape == 2)   // shelf: escalon suave centrado en la frecuencia (como la curva real del shelf, mitad de efecto en la esquina)
             w = 1.0 / (1.0 + std::exp ((b.shape == 1 ? 2.75 : -2.75) * oct));
         else
         {
-            x = std::abs (oct) / (bw * 0.5);
-            w = 1.0 / (1.0 + std::pow (x, 4.0));
+            // campana: misma forma que la respuesta de una campana de esa Q (lorentziana en u = Q (f/f0 - f0/f)); mitad de efecto en los bordes de la Q
+            const double r = std::max (f, 1.0) / std::max (b.freq, 1.0), u = std::max (0.1, b.q) * (r - 1.0 / r);
+            w = 1.0 / (1.0 + u * u);
         }
         // bordes del rango con 1/3 de octava de transición
         double edge = 1.0;

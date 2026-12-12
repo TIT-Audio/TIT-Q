@@ -2133,16 +2133,18 @@ void TitQEditor::mouseExit (const juce::MouseEvent&)
     }
 }
 
-// peso de la sombra SP en el punto i de la rejilla: en los shelves sigue la forma real de la curva de la banda (curva / ganancia), asi la sombra
-// queda paralela al shelf (tambien cerca de Nyquist); en el resto es la zona de la Q
+// peso de la sombra SP en el punto i de la rejilla: sigue la forma real de la curva de la banda (curva / ganancia), asi la sombra queda
+// paralela a la campana o al shelf (tambien cerca de Nyquist); con ganancia casi nula es la zona de la Q
 double TitQEditor::spWeightAt (int b, int i, const titq::SpBand& sb, double f) const
 {
-    if ((sb.shape == 1 || sb.shape == 2) && (size_t) i < magGhost[(size_t) b].size())
-    {
-        const double g = (double) proc.readBandSettings (b).gain;
-        if (std::abs (g) > 0.1) return juce::jlimit (0.0, 1.0, (double) magGhost[(size_t) b][(size_t) i] / g);
-    }
-    return titq::SpectralEngine::zoneWeight (sb, f);
+    const double z = titq::SpectralEngine::zoneWeight (sb, f);
+    if ((size_t) i >= magGhost[(size_t) b].size()) return z;
+    const double g = (double) proc.readBandSettings (b).gain;
+    const double ag = std::abs (g);
+    if (ag <= 0.1) return z;
+    const double t = juce::jlimit (0.0, 1.0, (ag - 0.1) / 0.9);                 // con ganancia casi nula se usa la zona de la Q; despues la forma real de la banda
+    const double shape = juce::jlimit (0.0, 1.0, (double) magGhost[(size_t) b][(size_t) i] / g);
+    return t * t * (3.0 - 2.0 * t) * shape + (1.0 - t * t * (3.0 - 2.0 * t)) * z;
 }
 
 int TitQEditor::findSpCurve (juce::Point<float> p, float& weightOut) const
