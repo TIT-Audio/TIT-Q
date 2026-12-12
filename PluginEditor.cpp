@@ -208,6 +208,10 @@ public:
         wheelSpeed.setRange (0.2, 4.0, 0.1);
         wheelSpeed.setTextBoxStyle (juce::Slider::TextBoxRight, false, 50, 20);
         addAndMakeVisible (wheelSpeed);
+        animPanelTgl.setButtonText (tr ("Animación suave al abrir/cerrar secciones del panel (Dynamic / SP)", "Smooth animation when opening/closing panel sections (Dynamic / SP)"));
+        animPanelTgl.setToggleState (TitQProcessor::settingInt ("animPanel", 1) == 1, juce::dontSendNotification);
+        animPanelTgl.onClick = [this] { TitQProcessor::setSettingInt ("animPanel", animPanelTgl.getToggleState() ? 1 : 0); };
+        addAndMakeVisible (animPanelTgl);
         wheelOn.setButtonText (tr ("La rueda del raton sobre una banda cambia su Q", "Mouse wheel over a band changes its Q"));
         addAndMakeVisible (wheelOn);
         gainClick.setButtonText (tr ("La banda nueva toma la ganancia donde hago clic", "New band gets the gain where I click"));
@@ -373,6 +377,8 @@ private:
         {
             head (tr ("Transparencias", "Transparency"));
             row (lblOpPanel, opPanel); row (lblOpFill, opFill); row (lblOpShadow, opShadow); row (lblOpNode, opNode);
+            head (tr ("Animaciones", "Animations"));
+            animPanelTgl.setBounds (lx, y, 616, 26); show (animPanelTgl); y += 34;
             head (tr ("Colores de las sombras", "Shadow colours"));
             row (lblColMode, colModeBox);
             row (lblSpCol, spColBtn);
@@ -490,7 +496,7 @@ private:
     juce::Label lblGrowMs, lblShrink, lblAnimMs, lblDefRange, lblDefSpRange, lblPopupMs;
     juce::ComboBox shrinkBox;
     juce::Label lblOpPanel, lblOpFill, lblOpShadow, lblOpNode;
-    juce::ToggleButton gainClick, wheelOn;
+    juce::ToggleButton gainClick, wheelOn, animPanelTgl;
     juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg, lblHzMin, lblHzMax;
     std::array<ZoneRow, ClickConfig::kNumZones> rows;
 };
@@ -1274,6 +1280,25 @@ int TitQEditor::popupBand() const
     return -1;
 }
 
+// rotulo corto de los mandos de las secciones Dynamic / SP (la inicial; Rango/Ratio/Rodilla llevan dos letras para no confundirse); el nombre completo sale en el tooltip
+juce::String TitQEditor::shortCaption (int i) const
+{
+    switch (i)
+    {
+        case kRange: case kSpDepth:  return tr ("Rg", "Rg");
+        case kThr:   case kSpThr:    return tr ("U", "T");
+        case kRatio: case kSpRatio:  return "Rt";
+        case kAttack: case kSpAtt:   return "A";
+        case kRelease: case kSpRel:  return tr ("L", "R");
+        case kKnee:  case kSpKnee:   return tr ("Rd", "K");
+        case kSpDens:                return "D";
+        case kScFreq: case kSpScFreq: return "F";
+        case kScQ:   case kSpScQ:    return "Q";
+        default: break;
+    }
+    return knobCaption (i);
+}
+
 void TitQEditor::showValueEditor (int k, juce::Rectangle<int> over)
 {
     auto& sl = knobs[(size_t) k].s;
@@ -1318,14 +1343,14 @@ void TitQEditor::layoutPanel()
     for (int i : { kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens }) k3[i] = spOn;
     k3[kSpScFreq] = k3[kSpScQ] = spFreeOn;
 
-    for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); { auto cap = knobCaption (i); if (k3[i] && cap.startsWith ("SP ")) cap = cap.substring (3); knobs[(size_t) i].l.setText (cap, juce::dontSendNotification); } }
+    for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); { auto cap = knobCaption (i); if (k2[i] || k3[i]) cap = shortCaption (i); knobs[(size_t) i].l.setText (cap, juce::dontSendNotification); } }
     if (boobHigh) { knobs[kQ].l.setText (tr ("Ancho", "Bandwidth"), juce::dontSendNotification); knobs[kSlope].l.setText ("Attit Sel", juce::dontSendNotification); }
     juce::Component* const panelComps[] = { &typeBtn, &onBtn, &soloBtn, &dynBtn, &spBtn, &chBox, &prevBtn, &nextBtn, &bandBtn, &closeBtn, &slopeBox, &expandBtn,
                                             &scSrcBox, &dirBox, &freeBtn, &spDirBox, &spSrcBox, &spFreeBtn, &spTiltBtn, &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn };
     for (auto* c : panelComps) c->setVisible (false);
     for (auto& k : knobs) k.s.setVisible (false);
     scWarn.setVisible (false);
-    if (! show) { valueEd.setVisible (false); return; }
+    if (! show) { valueEd.setVisible (false); panelWShown = 0.0; panelWTarget = 0; return; }
 
     const auto d = displayArea().toNearestInt();
     std::vector<int> main; for (int i = 0; i < kNumKnobs; ++i) if (k1[i]) main.push_back (i);
@@ -1334,13 +1359,26 @@ void TitQEditor::layoutPanel()
     const int leftW = S (104), pad = S (14), secLeft = S (112);
     int nSec = 0; const bool* kSec = secDyn ? k2 : k3;
     if (secDyn || secSp) for (int i = 0; i < kNumKnobs; ++i) nSec += kSec[i];
-    const int maxW = d.getWidth() - S (16);
-    int W = juce::jmax (pad + leftW + S (8) + knobsW + pad, S (440));
-    int secW = 0;
-    if (nSec > 0) { secW = S (12) + secLeft + S (8) + nSec * S (54); W = juce::jmin (maxW, juce::jmax (W, pad + leftW + S (8) + knobsW + secW + pad)); }
+    // El bloque principal (tipo, mandos de frecuencia/ganancia/Q) queda fijo; la seccion SP se despliega hacia la IZQUIERDA y la de Dynamic hacia la DERECHA
+    const int Wmain = juce::jmax (pad + leftW + S (8) + knobsW + pad, S (440));
+    const int fixedSec = S (12) + secLeft + S (8) + S (6);
+    int cellW = S (56);   // si la seccion no cabe en la grafica (ventana pequeña) las celdas se estrechan
+    if (nSec > 0) cellW = juce::jlimit (S (36), S (56), (d.getWidth() - S (16) - Wmain - fixedSec) / nSec);
+    const int secWfull = nSec > 0 ? fixedSec + nSec * cellW : 0;
+    if (nSec > 0)
+    {
+        const int side = secDyn ? 1 : -1;
+        if (side != secSide) { panelWShown = 0.0; secSide = side; }   // cambia de lado: la seccion nueva se abre desde cero
+    }
+    panelWTarget = secWfull;
+    if (! animPanel) panelWShown = panelWTarget;
+    const int ext = juce::jmax (0, juce::roundToInt (panelWShown));   // anchura que ocupa ahora la seccion (animada)
+    int mainX = d.getCentreX() - Wmain / 2;
+    if (secSide < 0) mainX = juce::jmax (mainX, d.getX() + S (8) + ext);
+    else             mainX = juce::jmin (mainX, d.getRight() - S (8) - Wmain - ext);
     const int H = S (128);
-    const int px = d.getCentreX() - W / 2, py = d.getBottom() - S (10) - H;
-    barRect = { px, py, W, H };
+    const int px = mainX, py = d.getBottom() - S (10) - H;
+    barRect = { secSide < 0 ? px - ext : px, py, Wmain + ext, H };
     const int my = py;
 
     // franja superior: On / Solo / Dyn / SP a la izquierda; banda anterior-siguiente, desplegar y cerrar a la derecha
@@ -1349,7 +1387,7 @@ void TitQEditor::layoutPanel()
     onBtn.setBounds (x, ty, S (40), th); x += S (44);
     soloBtn.setBounds (x, ty, S (46), th); x += S (50);
     if (! noGain) { dynBtn.setBounds (x, ty, S (60), th); x += S (64); spBtn.setBounds (x, ty, S (40), th); x += S (44); }
-    int xr = px + W - pad;
+    int xr = px + Wmain - pad;
     closeBtn.setBounds (xr - S (20), ty, S (20), th); xr -= S (24);
     if (dynOn || spOn) { expandBtn.setBounds (xr - S (24), ty, S (24), th); xr -= S (28); }
     nextBtn.setBounds (xr - S (22), ty, S (22), th); xr -= S (24);
@@ -1382,8 +1420,8 @@ void TitQEditor::layoutPanel()
     // seccion desplegable a la derecha (misma fila): menus a la izquierda y sus mandos
     if (nSec > 0)
     {
-        const int sx = kx + S (6);
-        drawerRect = { sx, my + S (30), px + W - pad - sx, H - S (36) };
+        const int sx = secSide < 0 ? px - secWfull : px + Wmain;
+        drawerRect = { sx, my + S (30), secWfull, H - S (36) };
         const int cx = sx + S (8);
         if (secDyn)
         {
@@ -1396,14 +1434,14 @@ void TitQEditor::layoutPanel()
             spFreeBtn.setBounds (cx, my + S (74), secLeft, S (20)); spTiltBtn.setBounds (cx, my + S (96), secLeft, S (20));
             for (auto* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn }) c->setVisible (true);
         }
-        const int dm = S (46);
+        const int dm = juce::jmin (S (46), cellW - S (4));
         int tx = cx + secLeft + S (8);
-        const int avail = px + W - pad - tx, w = juce::jmin (S (62), avail / juce::jmax (1, nSec));
+        const int w = cellW;
         for (int i = 0; i < kNumKnobs; ++i) if (kSec[i])
         {
             knobs[(size_t) i].s.setBounds (tx + (w - dm) / 2, my + S (30) + (areaH - dm) / 2, dm, dm);
             knobs[(size_t) i].s.setVisible (true);
-            knobs[(size_t) i].s.setTooltip (knobs[(size_t) i].l.getText());
+            knobs[(size_t) i].s.setTooltip (knobCaption (i));
             knobCaps.push_back ({ i, juce::Rectangle<int> (tx, my + S (30) + areaH + S (1), w, S (15)) });
             tx += w;
         }
@@ -1419,6 +1457,15 @@ void TitQEditor::layoutPanel()
     };
     if (secDyn) placeA (autoRelBtn, kRelease);
     if (secSp) { placeA (spAutoThrBtn, kSpThr); placeA (spAutoRelBtn, kSpRel); }
+    {   // las secciones Dynamic / SP aparecen con fundido mientras el panel se ensancha
+        const float prog = secWfull > 0 ? juce::jlimit (0.f, 1.f, (float) ext / (float) secWfull) : 1.f;
+        for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn, (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox,
+                         (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn, (juce::Component*) &autoRelBtn, (juce::Component*) &spAutoThrBtn, (juce::Component*) &spAutoRelBtn })
+            c->setAlpha (prog);
+        for (int i = 0; i < kNumKnobs; ++i) if (kSec[i] && nSec > 0) knobs[(size_t) i].s.setAlpha (prog);
+        for (int i = 0; i < kNumKnobs; ++i) if (! (kSec[i] && nSec > 0)) knobs[(size_t) i].s.setAlpha (1.f);
+        sectionAlpha = prog;
+    }
     valueEd.toFront (false);
 }
 
@@ -1671,6 +1718,13 @@ void TitQEditor::setBoobtecFreqKnob (int mode)
 
 void TitQEditor::timerCallback()
 {
+    animPanel = TitQProcessor::settingInt ("animPanel", 1) == 1;
+    if (std::abs (panelWTarget - panelWShown) > 0.5)
+    {   // el panel se ensancha / estrecha con suavidad al abrir o cerrar la seccion Dynamic / SP
+        if (! animPanel) panelWShown = panelWTarget;
+        else { panelWShown += (panelWTarget - panelWShown) * (1.0 - std::exp (-(1000.0 / 60.0) / 55.0)); if (std::abs (panelWTarget - panelWShown) <= 0.5) panelWShown = panelWTarget; }
+        layoutPanel(); repaint();
+    }
     if (holdBand >= 0 && hoverNode < 0 && editKnob < 0 && juce::Time::getMillisecondCounter() >= holdUntil)
     { holdBand = -1; repaint (displayArea().toNearestInt().expanded (4)); }
     if (++histTick >= 6) { histTick = 0; proc.historyPoll(); }
@@ -2886,7 +2940,7 @@ void TitQEditor::paint (juce::Graphics& g)
         if (! drawerRect.isEmpty())
         {
             g.setColour (kPink.withAlpha (0.30f));
-            g.drawVerticalLine (drawerRect.getX(), (float) drawerRect.getY(), (float) drawerRect.getBottom());
+            g.drawVerticalLine (secSide < 0 ? drawerRect.getRight() : drawerRect.getX(), (float) drawerRect.getY(), (float) drawerRect.getBottom());
         }
         g.setFont (juce::Font (juce::FontOptions (10.f * ps, juce::Font::bold)));
         for (const auto& kc : knobCaps)

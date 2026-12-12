@@ -149,6 +149,7 @@ private:
     int  boobStepped = 0;     // 0 = no; 1 = BOOBTEC Low (4 pasos); 2 = BOOBTEC High (7 pasos)              // el mando de frecuencia esta en modo BOOBTEC (4 pasos 20/30/60/100)
     void setBoobtecFreqKnob (int mode);
     void showValueEditor (int k, juce::Rectangle<int> over = {});
+    juce::String shortCaption (int i) const;
     void edgeGrow (bool atEdge);          // la escala de dB sube un paso solo si se mantiene el arrastre en el borde un rato (como Pro-Q, sin disparar)
     juce::uint32 edgeSince = 0, shrinkSince = 0; int growMs = 600, animMs = 400; bool shrinkOn = true; double baseScale = 12.0;   // baseScale: escala elegida a mano / de arranque (la escala no baja de ahi)
     void edgeShrink();
@@ -231,7 +232,8 @@ private:
     TitLaf laf;
     juce::Image background;
     double scale = 1.0;
-    double panelScale = 1.0;   // escala fija del panel de la banda
+    double panelScale = 1.0;
+    double panelWShown = 0.0; int panelWTarget = 0; bool animPanel = true; float sectionAlpha = 1.f; int secSide = 1;   // animacion del ancho del panel   // escala fija del panel de la banda
     double viewFs = 44100.0;     // frecuencia de muestreo real del filtrado (con oversampling) para dibujar la curva
 
     // globales
