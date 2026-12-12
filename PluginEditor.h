@@ -57,6 +57,11 @@ private:
         void drawLabel (juce::Graphics&, juce::Label&) override;
         void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
         void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider&) override;
+        juce::Font getTextButtonFont (juce::TextButton& b, int buttonHeight) override
+        {   // la caja de tipo de curva usa letra muy pequeña
+            if (b.getProperties().getWithDefault ("tiny", false)) return juce::Font (juce::FontOptions ((float) buttonHeight * 0.46f));
+            return juce::LookAndFeel_V4::getTextButtonFont (b, buttonHeight);
+        }
     };
 
     // Slider cuyo recorrido (de tope a tope) puede acotarse a [lo, hi]: el mando llega al tope justo en esos valores

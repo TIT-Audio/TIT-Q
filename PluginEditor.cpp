@@ -810,6 +810,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     for (auto* c : { (juce::Component*) &undoBtn, (juce::Component*) &redoBtn, (juce::Component*) &abBtn, (juce::Component*) &abCopyBtn, (juce::Component*) &agBtn }) addAndMakeVisible (c);
     addAndMakeVisible (deleteBtn);
     typeBtn.onClick = [this] { showTypeMenu(); };
+    typeBtn.getProperties().set ("tiny", true);
     typeBtn.setTooltip (tr ("Forma de la curva de la banda", "Band curve shape"));
     addAndMakeVisible (typeBtn);
     auto stepBand = [this] (int dir) { for (int i = 1; i <= kNumBands; ++i) { const int b = (selected + dir * i + kNumBands * 2) % kNumBands; if (isBandUsed (b)) { selectBand (b); return; } } };
@@ -1405,9 +1406,9 @@ void TitQEditor::layoutPanel()
     slopeBox.setVisible (useSlopeBox);
     if (secDyn && extR > S (70)) scWarn.setBounds (px + Wmain + S (4), ty, extR - S (8), th);
 
-    typeBtn.setBounds (px + pad, my + S (32), leftW, S (26));
-    slopeBox.setBounds (px + pad, my + S (62), leftW, S (24));
-    chBox.setBounds (px + pad, my + S (92), leftW, S (24));
+    typeBtn.setBounds (px + pad, my + S (32), leftW, S (22));
+    slopeBox.setBounds (px + pad, my + S (58), leftW, S (22));
+    chBox.setBounds (px + pad, my + S (84), leftW, S (22));
 
     const int areaH = S (66);
     int kx = px + pad + leftW + S (8) + juce::jmax (0, (Wmain - (pad + leftW + S (8) + knobsW + pad)) / 2);   // los mandos principales quedan centrados
