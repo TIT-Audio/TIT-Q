@@ -1540,7 +1540,10 @@ int TitQEditor::firstFreeBand() const
 float TitQEditor::fMinView() const { return (float) juce::jlimit (5, 100, hzMinSet); }
 float TitQEditor::fMaxView() const
 {
-    const float nyq = (float) (0.5 * proc.currentSampleRate.load());
+    // el limite es Nyquist de la frecuencia real de filtrado: con oversampling (o fase lineal, que filtra a 4x) se llega a 30 kHz tambien a 44.1/48 kHz
+    const int osI = juce::jlimit (0, 3, (int) std::lround (proc.apvts.getRawParameterValue ("os")->load()));
+    const bool lin = proc.apvts.getRawParameterValue ("phase")->load() > 0.5f;
+    const float nyq = (float) (0.5 * proc.currentSampleRate.load() * (lin ? 4.0 : (double) (1 << osI)));
     return juce::jmax (fMinView() * 4.f, juce::jmin ((float) juce::jlimit (1000, 48000, hzMaxSet), nyq));
 }
 void TitQEditor::reloadColours()
@@ -2541,7 +2544,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
                 if (b == dragBand || ! (multiSel & (1u << b)) || ! isBandUsed (b) || ! isBandOn (b)) continue;
                 const int tb = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
                 if (isBoobtec (tb)) continue;
-                if (! dragFreqLocked) setParam (pid (b, "freq"), (float) juce::jlimit (5.0, 20000.0, proc.apvts.getRawParameterValue (pid (b, "freq"))->load() * ratio));
+                if (! dragFreqLocked) setParam (pid (b, "freq"), (float) juce::jlimit (5.0, 30000.0, proc.apvts.getRawParameterValue (pid (b, "freq"))->load() * ratio));
                 if (nodeIsDraggableInGain (tb) && std::abs (dg) > 1e-6f) setParam (pid (b, "gain"), proc.apvts.getRawParameterValue (pid (b, "gain"))->load() + dg);
             }
     }
