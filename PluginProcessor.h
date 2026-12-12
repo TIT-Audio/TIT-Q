@@ -91,6 +91,7 @@ private:
         double lastDyn = -1.0;
         titq::Biquad detector;
         double detF = -1.0, detQ = -1.0;
+        float g1 = 0.f, g2 = 0.f;   // release automatico (como TIT MB): primera y segunda etapa del seguidor
         float slowAmt = 0.f;  // reduccion sostenida (suavizado lento): el release automatico se alarga cuando la reduccion dura
         float amount = 0.f; // 0..1 cuánto actúa la banda dinámica
         double ms = 0.0;    // energía media (RMS al cuadrado) del detector

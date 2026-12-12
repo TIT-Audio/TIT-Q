@@ -217,16 +217,31 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
             }
 
             const double aT = std::max (0.1, (double) p.attack->load()) * 0.001;
-            // release automatico (A): depende del programa; corto con transitorios y largo (hasta ~0,5 s) cuando la reduccion se sostiene
             const bool autoRel = p.autorel->load() > 0.5f;
-            const double rT = autoRel ? 0.04 + 0.5 * (double) rt.slowAmt : std::max (1.0, (double) p.release->load()) * 0.001;
-            const double coef = std::exp (-chunkSec / (target > rt.amount ? aT : rT));
-            rt.amount = (float) (coef * rt.amount + (1.0 - coef) * target);
-            rt.slowAmt += (rt.amount - rt.slowAmt) * (float) (1.0 - std::exp (-chunkSec / 0.6));
+            if (autoRel)
+            {
+                // release automatico igual que en TIT MB: dos etapas; rapido tras golpes cortos (80 ms + 15 ms) y lento (900 ms + 180 ms) cuando la accion se mantiene
+                const double spanDb = isBoobtec (s.type) ? std::max (s.boost, s.atten) * kBoobtecDbPerStep : std::abs (rangeDb);
+                const double sus = (double) rt.slowAmt;
+                const double r1 = 0.080 + (0.900 - 0.080) * sus, r2 = 0.015 + (0.180 - 0.015) * sus;
+                const double c1 = target > (double) rt.g1 ? std::exp (-chunkSec / aT) : std::exp (-chunkSec / r1);
+                rt.g1 = (float) (target + c1 * ((double) rt.g1 - target));
+                if (rt.g1 >= rt.g2) rt.g2 = rt.g1;
+                else rt.g2 = (float) ((double) rt.g1 + std::exp (-chunkSec / r2) * ((double) rt.g2 - (double) rt.g1));
+                rt.amount = rt.g2;
+                rt.slowAmt += (float) ((((double) rt.g2 * spanDb > 0.5) ? 1.0 - (double) rt.slowAmt : -(double) rt.slowAmt) * (1.0 - std::exp (-chunkSec / 0.4)));
+            }
+            else
+            {
+                const double coef = std::exp (-chunkSec / (target > rt.amount ? aT : std::max (1.0, (double) p.release->load()) * 0.001));
+                rt.amount = (float) (coef * rt.amount + (1.0 - coef) * target);
+                rt.g1 = rt.g2 = rt.amount;
+                rt.slowAmt += (rt.amount - rt.slowAmt) * (float) (1.0 - std::exp (-chunkSec / 0.6));
+            }
         }
         else
         {
-            rt.amount = 0.f; rt.slowAmt = 0.f;
+            rt.amount = 0.f; rt.slowAmt = 0.f; rt.g1 = rt.g2 = 0.f;
             rt.ms = 0.0;
         }
 
