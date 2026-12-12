@@ -1358,6 +1358,13 @@ void TitQEditor::layoutPanel()
     if (! show) { valueEd.setVisible (false); shownL = shownR = 0.0; targetL = targetR = 0; return; }
 
     const auto d = displayArea().toNearestInt();
+    {   // si las secciones abiertas no caben ni con las celdas minimas (ventana pequeña), el panel se encoge lo justo para no salirse ni solaparse
+        const int nk = ((spOpen && spOn) ? 7 + (spFreeOn ? 2 : 0) : 0) + ((dyOpen && dynOn) ? 6 + (freeOn ? 2 : 0) : 0);
+        const int nsx = ((spOpen && spOn) ? 1 : 0) + ((dyOpen && dynOn) ? 1 : 0);
+        const double base = juce::jmin (1.0, scale * 1.25);
+        const double need = 396.0 + nsx * 70.0 + nk * 26.0;
+        panelScale = nk > 0 ? juce::jlimit (0.5, base, ((double) d.getWidth() - 16.0 * base) / need) : base;
+    }
     std::vector<int> main; for (int i = 0; i < kNumKnobs; ++i) if (k1[i]) main.push_back (i);
     auto dia = [&] (int i) { return S (i == kGain ? 66 : 56); };
     int knobsW = 0; for (int i : main) knobsW += dia (i) + S (16);
