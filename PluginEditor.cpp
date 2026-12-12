@@ -21,7 +21,7 @@ static const char* kKnobNames[] = { "Freq", "Gain", "Q", "Slope", "BOOB", "ATTIT
                                      "SP Thr", "SP Range", "SP Ratio", "SP Knee", "SP Attack", "SP Release", "SP Density", "SP From", "SP To", "SP SC Freq", "SP SC Q" };
 
 // escala de frecuencias hasta 21k: 20-100 de 20 en 20, 100-1k de 100 en 100, 1k-10k de 1k en 1k, luego 20k y 21k
-static const float kFreqLabels[] = { 10.f, 20.f, 40.f, 60.f, 80.f, 100.f, 200.f, 300.f, 400.f, 500.f, 600.f, 700.f,
+static const float kFreqLabels[] = { 5.f, 10.f, 20.f, 40.f, 60.f, 80.f, 100.f, 200.f, 300.f, 400.f, 500.f, 600.f, 700.f,
                                      1000.f, 2000.f, 3000.f, 4000.f, 5000.f, 6000.f, 7000.f, 8000.f, 9000.f, 10000.f,
                                      20000.f, 21000.f, 30000.f };
 static const int kNumFreqLabels = (int) (sizeof (kFreqLabels) / sizeof (float));
@@ -63,12 +63,12 @@ public:
         label (lblGrow,    tr ("Escala de dB al arrastrar una banda", "dB scale when dragging a band"));
         label (lblHzMin,   tr ("Frecuencia mínima de la gráfica (Hz)", "Graph minimum frequency (Hz)"));
         label (lblHzMax,   tr ("Frecuencia máxima de la gráfica (Hz)", "Graph maximum frequency (Hz)"));
-        { static const int mins[4] = { 10, 20, 30, 50 }; static const int maxs[5] = { 20000, 21000, 24000, 30000, 40000 };
-          for (int k = 0; k < 4; ++k) hzMinBox.addItem (juce::String (mins[k]) + " Hz" + (mins[k] == 20 ? tr ("  (por defecto)", "  (default)") : juce::String()), k + 1);
+        { static const int mins[5] = { 5, 10, 20, 30, 50 }; static const int maxs[5] = { 20000, 21000, 24000, 30000, 40000 };
+          for (int k = 0; k < 5; ++k) hzMinBox.addItem (juce::String (mins[k]) + " Hz" + (mins[k] == 20 ? tr ("  (por defecto)", "  (default)") : juce::String()), k + 1);
           for (int k = 0; k < 5; ++k) hzMaxBox.addItem (juce::String (maxs[k]) + " Hz" + (maxs[k] == 21000 ? tr ("  (por defecto)", "  (default)") : juce::String()), k + 1);
-          { int cur = TitQProcessor::settingInt ("hzMin", 20), best = 1; for (int k = 0; k < 4; ++k) if (mins[k] <= cur) best = k; hzMinBox.setSelectedId (best + 1, juce::dontSendNotification); }
+          { int cur = TitQProcessor::settingInt ("hzMin", 20), best = 1; for (int k = 0; k < 5; ++k) if (mins[k] <= cur) best = k; hzMinBox.setSelectedId (best + 1, juce::dontSendNotification); }
           { int cur = TitQProcessor::settingInt ("hzMax", 21000), best = 1; for (int k = 0; k < 5; ++k) if (maxs[k] <= cur) best = k; hzMaxBox.setSelectedId (best + 1, juce::dontSendNotification); }
-          hzMinBox.onChange = [this] { static const int m[4] = { 10, 20, 30, 50 }; TitQProcessor::setSettingInt ("hzMin", m[juce::jlimit (0, 3, hzMinBox.getSelectedId() - 1)]); };
+          hzMinBox.onChange = [this] { static const int m[5] = { 5, 10, 20, 30, 50 }; TitQProcessor::setSettingInt ("hzMin", m[juce::jlimit (0, 4, hzMinBox.getSelectedId() - 1)]); };
           hzMaxBox.onChange = [this] { static const int m[5] = { 20000, 21000, 24000, 30000, 40000 }; TitQProcessor::setSettingInt ("hzMax", m[juce::jlimit (0, 4, hzMaxBox.getSelectedId() - 1)]); };
           addAndMakeVisible (hzMinBox); addAndMakeVisible (hzMaxBox); }
         // ---- transparencias (se aplican en vivo) ----
@@ -2519,7 +2519,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
     if (dragBand < 0) return;
     const float f00 = proc.apvts.getRawParameterValue (pid (dragBand, "freq"))->load(), g00 = proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load();
     const int type0 = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
-    { double fl = 20.0, fh = 1.0e9; double xf = xToFreq (e.position.x); if (shelfFreqLimits (type0, fl, fh)) xf = juce::jlimit (fl, fh, xf); if (type0 == BOOBTEC) xf = boobtecSnap (xf); else if (type0 == BOOBTECHigh) xf = boobHighSnap (xf); if (! dragFreqLocked) setParam (pid (dragBand, "freq"), (float) xf); }
+    { double fl = 5.0, fh = 1.0e9; double xf = xToFreq (e.position.x); if (shelfFreqLimits (type0, fl, fh)) xf = juce::jlimit (fl, fh, xf); if (type0 == BOOBTEC) xf = boobtecSnap (xf); else if (type0 == BOOBTECHigh) xf = boobHighSnap (xf); if (! dragFreqLocked) setParam (pid (dragBand, "freq"), (float) xf); }
     const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
     if (nodeIsDraggableInGain (type))
     {
@@ -2541,7 +2541,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
                 if (b == dragBand || ! (multiSel & (1u << b)) || ! isBandUsed (b) || ! isBandOn (b)) continue;
                 const int tb = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
                 if (isBoobtec (tb)) continue;
-                if (! dragFreqLocked) setParam (pid (b, "freq"), (float) juce::jlimit (20.0, 20000.0, proc.apvts.getRawParameterValue (pid (b, "freq"))->load() * ratio));
+                if (! dragFreqLocked) setParam (pid (b, "freq"), (float) juce::jlimit (5.0, 20000.0, proc.apvts.getRawParameterValue (pid (b, "freq"))->load() * ratio));
                 if (nodeIsDraggableInGain (tb) && std::abs (dg) > 1e-6f) setParam (pid (b, "gain"), proc.apvts.getRawParameterValue (pid (b, "gain"))->load() + dg);
             }
     }

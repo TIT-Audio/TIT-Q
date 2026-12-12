@@ -408,7 +408,7 @@ public:
         };
 
         const double nyq = 0.49 * fs;
-        double f = std::clamp ((double) s.freq, 10.0, nyq);
+        double f = std::clamp ((double) s.freq, 5.0, nyq);
         { double sl, sh; if (shelfFreqLimits (s.type, sl, sh)) f = std::clamp (f, sl, std::min (sh, nyq)); }   // shelves emulados: solo el rango medido
         const double g = (double) s.gain * dyn;
         const double q = std::max (0.025, (double) s.q);
@@ -435,7 +435,7 @@ public:
             {
                 double fm, qs; const double gc = std::clamp (g, -kTitSkyMaxDb, kTitSkyMaxDb);
                 titSkyShape (gc, fm, qs);
-                add (Biquad::highShelf (fs, std::clamp (f * fm, 10.0, nyq), qs, gc));
+                add (Biquad::highShelf (fs, std::clamp (f * fm, 5.0, nyq), qs, gc));
                 break;
             }
 
@@ -469,7 +469,7 @@ public:
             case SLTITHighCut:
             {
                 const bool lc = s.type == SLTITLowCut;
-                const double fcut = lc ? std::clamp (f, 10.0, 0.45 * nyq) : std::clamp (f, 20.0, 0.98 * nyq);
+                const double fcut = lc ? std::clamp (f, 5.0, 0.45 * nyq) : std::clamp (f, 20.0, 0.98 * nyq);
                 CutSec secs[8];
                 const int cnt = cutPrototype (lc ? 18.0 : 12.0, secs);
                 const double C = 1.0 / std::tan (kPi * fcut / fs);
@@ -485,7 +485,7 @@ public:
                 break;
 
             case APTITLowShelf:
-                add (Biquad::lowShelf (fs, std::clamp (apLowCorner (f, g), 10.0, nyq), kApLowShelfQ, g));
+                add (Biquad::lowShelf (fs, std::clamp (apLowCorner (f, g), 5.0, nyq), kApLowShelfQ, g));
                 break;
             case APTITHighShelf:
                 add (Biquad::highShelf (fs, std::clamp (apHighCorner (f, g), 10.0, nyq), kApHighShelfQ, g));

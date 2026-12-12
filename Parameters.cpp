@@ -68,7 +68,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { pid (b, "used"), 1 }, n + "Created", false));
         layout.add (std::make_unique<juce::AudioParameterBool>   (juce::ParameterID { pid (b, "on"), 1 },   n + "On", true));
         layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { pid (b, "type"), 1 }, n + "Type", typeNames(), Bell));
-        layout.add (makeFloat (pid (b, "freq"),   n + "Freq",    10.f, 40000.f, 1000.f,     1000.f, "Hz", 2, 0.f));
+        layout.add (makeFloat (pid (b, "freq"),   n + "Freq",    5.f, 40000.f, 1000.f,     1000.f, "Hz", 2, 0.f));
         layout.add (makeFloat (pid (b, "gain"),   n + "Gain",   -24.f, 24.f,    0.f,        0.f,    "dB", 3, 0.01f));
         layout.add (makeFloat (pid (b, "q"),      n + "Q",       0.025f, 40.f,  1.f,        1.f,    "", 3, 0.f));
         layout.add (makeFloat (pid (b, "slope"),  n + "Slope",   0.f, 120.f,     12.f,       0.f,    "dB/oct", 3, 1.f));   // de 1 dB en 1 dB
