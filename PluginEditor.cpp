@@ -127,6 +127,11 @@ public:
         agBox.setSelectedId (TitQProcessor::settingInt ("autogain", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         agBox.onChange = [this] { TitQProcessor::setSettingInt ("autogain", agBox.getSelectedId() - 1); };
         addAndMakeVisible (agBox);
+        label (lblLang, tr ("Idioma", "Language"));
+        langBox.addItem ("English", 1); langBox.addItem (juce::String::fromUTF8 ("Espa\xC3\xB1ol"), 2);
+        langBox.setSelectedId (titlang::isEn() ? 1 : 2, juce::dontSendNotification);
+        langBox.onChange = [this] { titlang::setEn (langBox.getSelectedId() == 1); if (auto* p = getParentComponent()) p->repaint(); };
+        addAndMakeVisible (langBox);
         meterBox.addItem ("FFT", 1); meterBox.addItem ("RTA", 2);
         meterBox.setSelectedId (TitQProcessor::settingInt ("analyzerDefault", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         meterBox.onChange = [this] { TitQProcessor::setSettingInt ("analyzerDefault", meterBox.getSelectedId() - 1); };
@@ -147,11 +152,26 @@ public:
         colModeBox.setSelectedId (TitQProcessor::settingInt ("colmode", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         colModeBox.onChange = [this] { TitQProcessor::setSettingInt ("colmode", colModeBox.getSelectedId() - 1); };
         addAndMakeVisible (colModeBox);
-        label (lblSpCol, tr ("Color de la sombra del SP", "SP shadow colour"));
+        label (lblSpMode, tr ("Color del SP", "SP colour"));
+        spModeBox.addItem (tr ("Color fijo (blanco por defecto)", "Fixed colour (white by default)"), 1); spModeBox.addItem (tr ("Color de la banda", "Band colour"), 2);
+        spModeBox.setSelectedId (TitQProcessor::settingInt ("spcolmode", 0) == 1 ? 2 : 1, juce::dontSendNotification);
+        spModeBox.onChange = [this] { TitQProcessor::setSettingInt ("spcolmode", spModeBox.getSelectedId() - 1); };
+        addAndMakeVisible (spModeBox);
+        label (lblSpCol, tr ("Color fijo del SP", "Fixed SP colour"));
         {   const auto sc = TitQProcessor::settingStr ("spcol", "");
-            spColBtn.setColour (juce::TextButton::buttonColourId, sc.isNotEmpty() ? juce::Colour::fromString (sc) : juce::Colour (0xff3f8cff));
+            spColBtn.setColour (juce::TextButton::buttonColourId, sc.isNotEmpty() ? juce::Colour::fromString (sc) : juce::Colours::white);
             spColBtn.setButtonText ("SP"); spColBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
             addAndMakeVisible (spColBtn); }
+        label (lblDyMode, tr ("Color de Dynamic", "Dynamic colour"));
+        dyModeBox.addItem (tr ("Color de la banda (por defecto)", "Band colour (default)"), 1); dyModeBox.addItem (tr ("Color fijo", "Fixed colour"), 2);
+        dyModeBox.setSelectedId (TitQProcessor::settingInt ("dycolmode", 0) == 1 ? 2 : 1, juce::dontSendNotification);
+        dyModeBox.onChange = [this] { TitQProcessor::setSettingInt ("dycolmode", dyModeBox.getSelectedId() - 1); };
+        addAndMakeVisible (dyModeBox);
+        label (lblDyCol, tr ("Color fijo de Dynamic", "Fixed Dynamic colour"));
+        {   const auto sc = TitQProcessor::settingStr ("dycol", "");
+            dyColBtn.setColour (juce::TextButton::buttonColourId, sc.isNotEmpty() ? juce::Colour::fromString (sc) : juce::Colour (0xffff3fb0));
+            dyColBtn.setButtonText ("Dyn"); dyColBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
+            addAndMakeVisible (dyColBtn); }
                 static const juce::uint32 defr[6] = { 0xffff3b3b, 0xffff9a2e, 0xffffd93b, 0xff4fd85a, 0xff3f8cff, 0xff9b5cf6 };
         static const double defLo[6] = { 20, 100, 400, 1500, 5000, 12000 }, defHi[6] = { 100, 400, 1500, 5000, 12000, 21000 };
         auto pickColour = [this] (juce::TextButton& btn, std::function<void (juce::Colour)> save)
@@ -165,6 +185,7 @@ public:
             juce::CallOutBox::launchAsynchronously (std::make_unique<Sel> (btn.findColour (juce::TextButton::buttonColourId), [&btn, save] (juce::Colour c) { btn.setColour (juce::TextButton::buttonColourId, c); btn.repaint(); save (c); }), btn.getScreenBounds(), nullptr);
         };
         spColBtn.onClick = [this, pickColour] { pickColour (spColBtn, [] (juce::Colour c) { TitQProcessor::setSettingStr ("spcol", c.toString()); }); };
+        dyColBtn.onClick = [this, pickColour] { pickColour (dyColBtn, [] (juce::Colour c) { TitQProcessor::setSettingStr ("dycol", c.toString()); }); };
         for (int i = 0; i < titq::kNumBands; ++i)
         {
             const auto sc = TitQProcessor::settingStr ("col" + juce::String (i + 1), "");
@@ -372,6 +393,7 @@ private:
             row (lblHzMax,   hzMaxBox);
             head (tr ("General", "General"));
             row (lblAg,      agBox);
+            row (lblLang,    langBox);
         }
         else if (tab == 1)
         {
@@ -381,7 +403,8 @@ private:
             animPanelTgl.setBounds (lx, y, 616, 26); show (animPanelTgl); y += 34;
             head (tr ("Colores de las sombras", "Shadow colours"));
             row (lblColMode, colModeBox);
-            row (lblSpCol, spColBtn);
+            row (lblSpMode, spModeBox); row (lblSpCol, spColBtn);
+            row (lblDyMode, dyModeBox); row (lblDyCol, dyColBtn);
             lblColors.setBounds (lx, y, 616, 22); show (lblColors); y += 26;
             for (int i = 0; i < titq::kNumBands; ++i) { colBtn[i].setBounds (lx + (i % 8) * 76, y + (i / 8) * 30, 70, 26); show (colBtn[i]); }
             y += 126;
@@ -485,11 +508,12 @@ private:
     std::vector<std::pair<int, juce::String>> heads;
     juce::Array<juce::File> files;
 
-    juce::ComboBox presetBox, newTypeBox, bandBox, meterBox, startDbBox, growBox, colModeBox, agBox, hzMinBox, hzMaxBox;
+    juce::ComboBox presetBox, newTypeBox, bandBox, meterBox, startDbBox, growBox, colModeBox, agBox, langBox, hzMinBox, hzMaxBox;
     juce::TextButton colBtn[titq::kNumBands], rngBtn[6];
     juce::TextEditor rngFrom[6], rngTo[6];
-    juce::Label lblColMode, lblColors, lblRanges, lblSpCol;
-    juce::TextButton spColBtn;
+    juce::Label lblColMode, lblColors, lblRanges, lblSpCol, lblSpMode, lblDyMode, lblDyCol;
+    juce::ComboBox spModeBox, dyModeBox;
+    juce::TextButton spColBtn, dyColBtn;
     juce::TextButton defaultBtn, saveBtn, deleteBtn, folderBtn;
     juce::TextEditor nameEd;
     juce::Slider popupMsSl, defRangeSl, defSpRangeSl, newSlope, wheelSpeed, opPanel, opFill, opShadow, opNode, growMsSl, animMsSl;
@@ -497,7 +521,7 @@ private:
     juce::ComboBox shrinkBox;
     juce::Label lblOpPanel, lblOpFill, lblOpShadow, lblOpNode;
     juce::ToggleButton gainClick, wheelOn, animPanelTgl;
-    juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg, lblHzMin, lblHzMax;
+    juce::Label lblType, lblSlope, lblBand, lblWheel, lblZones, lblMeter, lblStartDb, lblGrow, lblAg, lblLang, lblHzMin, lblHzMax;
     std::array<ZoneRow, ClickConfig::kNumZones> rows;
 };
 
@@ -832,7 +856,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     dyTab.setTooltip (tr ("Abrir o cerrar los mandos de Dynamic (a la derecha)", "Show or hide the Dynamic controls (on the right)"));
     addChildComponent (expandBtn);
     slopeBox.setTooltip (tr ("Pendiente del filtro (dB por octava)", "Filter slope (dB per octave)"));
-    slopeBox.shortText = [this] { return slopeBox.getText().upToFirstOccurrenceOf (" ", false, false); };
+    slopeBox.shortText = [this] { return slopeBox.getText().upToFirstOccurrenceOf ("/", false, false).trim(); };
     slopeBox.onChange = [this] { const int id = slopeBox.getSelectedId(); if (id > 0 && id - 1 < (int) slopeVals.size()) setParamGesture (pid (selected, "slope"), slopeVals[(size_t) id - 1]); };
     addChildComponent (slopeBox);
 
@@ -1541,9 +1565,13 @@ void TitQEditor::reloadColours()
         if (t.size() == 3) { colRanges[i].lo = t[0].getDoubleValue(); colRanges[i].hi = t[1].getDoubleValue(); colRanges[i].c = juce::Colour::fromString (t[2]); colRanges[i].valid = colRanges[i].hi > colRanges[i].lo; }
     }
     colMode = TitQProcessor::settingInt ("colmode", 0);
-    { const auto c = TitQProcessor::settingStr ("spcol", ""); spColour = c.isNotEmpty() ? juce::Colour::fromString (c) : juce::Colour (0xff3f8cff); }
+    { const auto c = TitQProcessor::settingStr ("spcol", ""); spColour = c.isNotEmpty() ? juce::Colour::fromString (c) : juce::Colours::white; }
+    { const auto c = TitQProcessor::settingStr ("dycol", ""); dyColour = c.isNotEmpty() ? juce::Colour::fromString (c) : juce::Colour (0xffff3fb0); }
+    spColMode = TitQProcessor::settingInt ("spcolmode", 0); dyColMode = TitQProcessor::settingInt ("dycolmode", 0);
     repaint();
 }
+juce::Colour TitQEditor::spShadowColour (int b) const { return spColMode == 1 ? bandColour (b) : spColour; }
+juce::Colour TitQEditor::dynShadowColour (int b) const { return dyColMode == 1 ? dyColour : bandColour (b); }
 juce::Colour TitQEditor::bandColour (int b) const
 {
     if (colMode == 1)
@@ -1936,12 +1964,24 @@ void TitQEditor::scApply (const juce::String& fId, const juce::String& qId, doub
     setParam (qId, (float) (x / (x * x - 1.0)));
 }
 
-juce::Rectangle<float> TitQEditor::scStrip() const
+std::vector<TitQEditor::ScBar> TitQEditor::scBars() const
+{
+    std::vector<ScBar> out;
+    if (! isBandUsed (selected)) return out;
+    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+    int idx = 0;
+    if (isFreeScOn (selected) && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f && ! typeHasNoGain (type))
+        out.push_back ({ pid (selected, "scfreq"), pid (selected, "scq"), scStrip (idx++), false });
+    if (! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f && proc.apvts.getRawParameterValue (pid (selected, "spscfree"))->load() > 0.5f)
+        out.push_back ({ pid (selected, "spscfreq"), pid (selected, "spscq"), scStrip (idx++), true });
+    return out;
+}
+juce::Rectangle<float> TitQEditor::scStrip (int idx) const
 {
     const float s = (float) scale;
     const auto d = displayArea();
     const float yb = (barRect.isEmpty() ? d.getBottom() - 12.f * s : (float) barRect.getY() - 6.f * s) - 56.f * s;   // zona de la curva de escucha, justo encima del panel
-    return { d.getX(), yb, d.getWidth(), 56.f * s };
+    return { d.getX(), yb - (float) idx * 56.f * s, d.getWidth(), 56.f * s };
 }
 float TitQEditor::freqToX (float f) const   // 20 Hz ... 21 kHz, escala logarítmica
 {
@@ -2125,7 +2165,7 @@ bool TitQEditor::curveHover (juce::Point<float> p, juce::Point<float>& snapped) 
     const auto d = displayArea();
     if (! d.contains (p) || dragBand >= 0 || dragRangeBand >= 0 || dragSpBand >= 0 || dragSc) return false;
     if (! panelRect.isEmpty() && panelRect.contains (p.toInt())) return false;
-    if (juce::String fI, qI; scFreeActive (fI, qI) && scStrip().contains (p)) return false;
+    for (const auto& sb : scBars()) if (sb.strip.contains (p)) return false;
     if (findNode (p) >= 0 || findDynCurve (p) >= 0) return false;
     float yc = 0.f;
     if (! curveAtX (p.x, yc)) return false;
@@ -2176,7 +2216,10 @@ double TitQEditor::spWeightAt (int b, int i, const titq::SpBand& sb, double f) c
 {
     const double z = titq::SpectralEngine::zoneWeight (sb, f);
     if ((size_t) i >= magGhost[(size_t) b].size()) return z;
-    const double g = (double) proc.readBandSettings (b).gain;
+    double g = (double) proc.readBandSettings (b).gain;
+    { const auto bs = proc.readBandSettings (b);   // BOOBTEC no usa "gain": la sombra sigue la forma real de su curva (boost - atten)
+      if (bs.type == BOOBTEC) g = (double) bs.boost * kBoobtecDbPerStep - (double) bs.atten * kBoobtecAttDbPerStep;
+      else if (bs.type == BOOBTECHigh) g = (double) bs.boost * kBoobHighDbPerStep - (double) bs.atten * kBoobHighAttDbPerStep; }
     const double ag = std::abs (g);
     if (ag <= 0.1) return z;
     const double t = juce::jlimit (0.0, 1.0, (ag - 0.1) / 0.9);                 // con ganancia casi nula se usa la zona de la Q; despues la forma real de la banda
@@ -2308,8 +2351,9 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
     // barra inferior del sidechain libre: botón On/Off y arrastre de la frecuencia de escucha
     if (isBandUsed (selected))
     {
-        juce::String fId, qId;
-        if (scFreeActive (fId, qId) && scStrip().contains (e.position))
+        juce::String fId, qId; bool hitBar = false;
+        for (const auto& sb : scBars()) if (! hitBar && sb.strip.contains (e.position)) { fId = sb.f; qId = sb.q; hitBar = true; }
+        if (hitBar)
         {
             dragSc = true; dragScF = fId; dragScQid = qId;
             scEdges (proc.apvts.getRawParameterValue (fId)->load(), proc.apvts.getRawParameterValue (qId)->load(), dragScF1, dragScF2);
@@ -2602,12 +2646,13 @@ int TitQEditor::createZoneBand (juce::Point<float> pos, int zi)
 void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
     // rueda sobre la barra del sidechain libre: ajusta la Q (anchura) de la banda de escucha
-    if (juce::String fId, qId; scFreeActive (fId, qId) && scStrip().contains (e.position))
-    {
-        const float q = proc.apvts.getRawParameterValue (qId)->load();
-        setParam (qId, q * std::exp (w.deltaY * 1.5f));
-        return;
-    }
+    for (const auto& sb : scBars())
+        if (sb.strip.contains (e.position))
+        {
+            const float q = proc.apvts.getRawParameterValue (sb.q)->load();
+            setParam (sb.q, q * std::exp (w.deltaY * 1.5f));
+            return;
+        }
 
     // BOOBTEC: la rueda del raton sobre la grafica mueve el control ATTIT (arrastrar el nodo ya mueve BOOB), asi las curvas se hacen con una mano
     {
@@ -2650,9 +2695,8 @@ void TitQEditor::buildSpectrumPaths (const titspec::StereoSpectrum& sp, juce::Pa
     const float bottom = disp.getBottom();
     const int nb = sp.numBars(); if (nb < 2 || sp.sampleRate() <= 0.0) return;
     const auto& ed = sp.edges(); std::vector<float> sm = sp.smooth(); if (! specFft) titspec::toneSkirt (sm);   // tono puro aislado: vecinas con la caida de la referencia (solo dibujo)
-    auto yOf = [&] (float db, double f) { const float v = db + 4.5f * (float) std::log2 (f / 1000.0);   // inclinacion 4.5 dB/oct
-                                          const float t = juce::jlimit (0.f, 1.f, (v + 100.f) / 112.f);   // -100 dB ... +12 dB: margen por arriba para que los picos no choquen con el borde (independiente de la escala de dB del ecualizador)
-                                          return bottom - t * disp.getHeight(); };
+    auto yOf = [&] (float db, double) { const float t = juce::jlimit (0.f, 1.f, (db + 50.f) / 50.f);   // igual que TIT METER: dBFS sin inclinacion, -50 ... 0 dB
+                                        return bottom - t * disp.getHeight(); };
     if (specFft)
     {
         bool started = false; float lastX = disp.getX();
@@ -2764,13 +2808,13 @@ void TitQEditor::paint (juce::Graphics& g)
     }
 
     // curva de escucha del sidechain libre (como Pro-Q): filtro paso banda que se ve y se arrastra (horizontal = frecuencia, vertical = Q, rueda = Q)
-    if (juce::String fId, qId; scFreeActive (fId, qId))
+    for (const auto& sbar : scBars())
     {
-        const auto strip = scStrip();
-        const double f0 = (double) proc.apvts.getRawParameterValue (fId)->load();
-        const double q  = juce::jmax (0.05, (double) proc.apvts.getRawParameterValue (qId)->load());
+        const auto& strip = sbar.strip;
+        const double f0 = (double) proc.apvts.getRawParameterValue (sbar.f)->load();
+        const double q  = juce::jmax (0.05, (double) proc.apvts.getRawParameterValue (sbar.q)->load());
         double f1, f2; scEdges (f0, q, f1, f2);
-        const auto col = bandColour (selected);
+        const auto col = sbar.sp ? spShadowColour (selected) : dynShadowColour (selected);
         const float xa = freqToX ((float) f1), xb = freqToX ((float) f2), yc = strip.getCentreY();
         { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (disp.toNearestInt());
           g.setColour (col.withAlpha (0.25f)); g.drawLine (xa, yc, xb, yc, 7.f * s);
@@ -2838,7 +2882,7 @@ void TitQEditor::paint (juce::Graphics& g)
     // sombra de color de cada banda dinámica: el hueco entre su curva en reposo y su curva con la dinámica a fondo (muy transparente)
     for (int b = 0; b < kNumBands; ++b)
     {
-        if (! haveCache || ! magOn[(size_t) b] || ! isDynActive (b) || isBoobtec ((int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load()))) continue;
+        if (! haveCache || ! magOn[(size_t) b] || ! isDynActive (b)) continue;
         juce::Path sh, edge;
         std::vector<float> xs, ys0, ys1;
         for (int i = 0; i <= steps; ++i)
@@ -2851,7 +2895,7 @@ void TitQEditor::paint (juce::Graphics& g)
         for (size_t i = 0; i < xs.size(); ++i) { if (i == 0) { sh.startNewSubPath (xs[i], ys0[i]); edge.startNewSubPath (xs[i], ys1[i]); } else { sh.lineTo (xs[i], ys0[i]); edge.lineTo (xs[i], ys1[i]); } }
         for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], ys1[i]);
         sh.closeSubPath();
-        const auto col = bandColour (b);
+        const auto col = dynShadowColour (b);
         g.setColour (col.withAlpha (juce::jmin (1.f, (b == selected ? 0.30f : 0.20f) * opShadow)));
         g.fillPath (sh);
         g.setColour (col.withAlpha (0.55f));
@@ -2885,16 +2929,17 @@ void TitQEditor::paint (juce::Graphics& g)
         }
         for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], y1s[i]);
         sh.closeSubPath();
-        g.setColour (spColour.withAlpha (juce::jmin (1.f, (b == selected ? 0.30f : 0.20f) * opShadow)));
+        const auto spc = spShadowColour (b);
+        g.setColour (spc.withAlpha (juce::jmin (1.f, (b == selected ? 0.30f : 0.20f) * opShadow)));
         g.fillPath (sh);
-        g.setColour (spColour.withAlpha (0.55f));
+        g.setColour (spc.withAlpha (0.55f));
         g.strokePath (edge, juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         {   // asa del borde (se agarra y se arrastra): aro en la frecuencia de la banda
             const float xh = freqToX ((float) sb.freq);
             const int ih = juce::jlimit (0, steps, juce::roundToInt ((xh - disp.getX()) / disp.getWidth() * (float) steps));
             const double wh = spWeightAt (b, ih, sb, sb.freq);
             const float yh = dbToY ((float) (magGhost[(size_t) b][(size_t) ih] + sb.depthDb * wh));
-            g.setColour (spColour.withAlpha (b == selected ? 0.95f : 0.55f));
+            g.setColour (spc.withAlpha (b == selected ? 0.95f : 0.55f));
             g.drawEllipse (xh - 5.f * s, yh - 5.f * s, 10.f * s, 10.f * s, 1.4f * s);
             if (dragSpBand == b)
             {

@@ -7,8 +7,8 @@ namespace titlang
 {
     inline juce::File file() { return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("TIT Audio").getChildFile ("TIT_language.txt"); }
     inline bool& cache()
-    {   // sin eleccion guardada: espanol si el sistema esta en espanol, ingles en cualquier otro caso
-        static bool en = file().existsAsFile() ? file().loadFileAsString().trim() != "es" : ! juce::SystemStats::getUserLanguage().startsWithIgnoreCase ("es");
+    {   // sin eleccion guardada: ingles
+        static bool en = file().existsAsFile() ? file().loadFileAsString().trim() != "es" : true;
         return en;
     }
     inline bool isEn() { return cache(); }

@@ -149,7 +149,10 @@ private:
     float dbRange() const;
     // colores de las sombras dinámicas por banda (ajustables en Settings, como en TIT MB)
     juce::Colour slotCol[titq::kNumBands];
-    juce::Colour spColour { 0xff3f8cff };         // sombra del SP (azul por defecto; se cambia en Settings)
+    juce::Colour spColour { 0xffffffff }, dyColour { 0xffff3fb0 };   // colores fijos del SP (blanco) y de Dynamic; se cambian en Ajustes
+    int spColMode = 0, dyColMode = 0;             // SP: 0 color fijo, 1 color de la banda; Dynamic: 0 color de la banda, 1 color fijo
+    juce::Colour spShadowColour (int b) const;
+    juce::Colour dynShadowColour (int b) const;
     struct ColRange { double lo = 0, hi = 0; juce::Colour c; bool valid = false; } colRanges[6];
     int colMode = 0;                              // 0 = por banda, 1 = por rango de frecuencia
     void reloadColours();
@@ -173,7 +176,9 @@ private:
     juce::Rectangle<float> displayArea() const;
     static void scEdges (double f0, double q, double& f1, double& f2);
     void scApply (const juce::String& fId, const juce::String& qId, double f1, double f2);
-    juce::Rectangle<float> scStrip() const;   // barra inferior del sidechain libre
+    struct ScBar { juce::String f, q; juce::Rectangle<float> strip; bool sp; };
+    std::vector<ScBar> scBars() const;        // barras de sidechain libre visibles (Dynamic abajo, SP encima): pueden verse las dos a la vez
+    juce::Rectangle<float> scStrip (int idx = 0) const;   // barra inferior del sidechain libre
     float freqToX (float f) const;
     float xToFreq (float x) const;
     float dbToY (float db) const;
