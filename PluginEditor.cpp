@@ -2147,7 +2147,7 @@ double TitQEditor::spWeightAt (int b, int i, const titq::SpBand& sb, double f) c
     return t * t * (3.0 - 2.0 * t) * shape + (1.0 - t * t * (3.0 - 2.0 * t)) * z;
 }
 
-int TitQEditor::findSpCurve (juce::Point<float> p, float& weightOut) const
+int TitQEditor::findSpCurve (juce::Point<float> p, float& weightOut, bool inside) const
 {   // borde inferior de la sombra azul del SP de cada banda: se puede agarrar y arrastrar para cambiar su rango
     const auto d = displayArea();
     if (! d.contains (p) || cacheSteps < 2) return -1;
@@ -2166,14 +2166,15 @@ int TitQEditor::findSpCurve (juce::Point<float> p, float& weightOut) const
         const float y1 = dbToY ((float) (magGhost[(size_t) b][(size_t) i] + sb.depthDb * w));
         if (std::abs (y1 - y0) < 3.f * (float) scale) continue;
         float dist = std::abs (p.y - y1);
-        if (dist > tol) continue;
+        if (inside) { if (p.y < std::min (y0, y1) - tol || p.y > std::max (y0, y1) + tol) continue; dist = 0.f; }
+        else if (dist > tol) continue;
         if (b == selected) dist -= 4.f;
         if (dist < bestDist) { bestDist = dist; best = b; weightOut = (float) w; }
     }
     return best;
 }
 
-int TitQEditor::findDynCurve (juce::Point<float> p) const
+int TitQEditor::findDynCurve (juce::Point<float> p, bool inside) const
 {
     const auto d = displayArea();
     if (! d.contains (p)) return -1;
@@ -2189,7 +2190,8 @@ int TitQEditor::findDynCurve (juce::Point<float> p) const
         const float yStill = dbToY ((float) ghostBands[(size_t) b].magnitudeDb (f, viewFs));
         if (std::abs (yFull - yStill) < 3.f * (float) scale) continue;       // sin sombra visible en esta frecuencia
         float dist = std::abs (p.y - yFull);
-        if (dist > tol) continue;
+        if (inside) { if (p.y < std::min (yFull, yStill) - tol || p.y > std::max (yFull, yStill) + tol) continue; dist = 0.f; }   // tambien dentro de la sombra
+        else if (dist > tol) continue;
         if (b == selected) dist -= 4.f;                                       // a igualdad, la banda activa
         if (dist < bestDist) { bestDist = dist; best = b; }
     }
@@ -2508,10 +2510,11 @@ void TitQEditor::mouseDoubleClick (const juce::MouseEvent& e)
     const int hit = findNode (e.position);
     if (hit < 0)
     {
-        const int cb = findDynCurve (e.position);
-        if (cb >= 0) { selectBand (cb); showRangeEditor (cb, false); return; }
+        // doble clic en el borde o DENTRO de la sombra (Dynamic: gris/verde, SP: azul): escribir el rango
         float spw = 0.f;
-        const int sb = findSpCurve (e.position, spw);
+        int cb = findDynCurve (e.position), sb = findSpCurve (e.position, spw);
+        if (cb < 0 && sb < 0) { cb = findDynCurve (e.position, true); sb = findSpCurve (e.position, spw, true); }
+        if (cb >= 0) { selectBand (cb); showRangeEditor (cb, false); return; }
         if (sb >= 0) { selectBand (sb); showRangeEditor (sb, true); return; }   // doble clic en el borde de la sombra azul del SP: escribir su rango
         if (displayArea().contains (e.position) && createNewBandAt (e.position) >= 0) lastCreateMs = juce::Time::getMillisecondCounter();   // doble clic en vacío: crea la banda donde se pulsa
         return;
