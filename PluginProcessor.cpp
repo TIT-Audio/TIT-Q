@@ -21,7 +21,7 @@ TitQProcessor::TitQProcessor()
         p.solo = get ("solo");   p.dyn = get ("dyn");     p.dyndir = get ("dyndir"); p.range = get ("range");
         p.thr = get ("thr");     p.ratio = get ("ratio");
         p.attack = get ("attack"); p.release = get ("release"); p.knee = get ("knee");
-        p.scsrc = get ("scsrc"); p.scfree = get ("scfree"); p.scfreq = get ("scfreq"); p.scq = get ("scq"); p.chmode = get ("chmode"); p.autorel = get ("autorel"); p.spautothr = get ("spautothr"); p.spautorel = get ("spautorel");
+        p.scsrc = get ("scsrc"); p.scfree = get ("scfree"); p.scfreq = get ("scfreq"); p.scq = get ("scq"); p.chmode = get ("chmode"); p.autorel = get ("autorel"); p.autothr = get ("autothr"); p.spautothr = get ("spautothr"); p.spautorel = get ("spautorel");
         p.sp = get ("sp"); p.spthr = get ("spthr"); p.spdepth = get ("spdepth"); p.spratio = get ("spratio"); p.spknee = get ("spknee");
         p.spatt = get ("spatt"); p.sprel = get ("sprel"); p.spdens = get ("spdens"); p.splo = get ("splo"); p.sphi = get ("sphi");
         p.spdir = get ("spdir"); p.spsrc = get ("spsrc"); p.spscfree = get ("spscfree"); p.spscfreq = get ("spscfreq"); p.spscq = get ("spscq"); p.sptilt = get ("sptilt");
@@ -198,7 +198,9 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
                 // Below: actúa cuando el nivel CAE POR DEBAJO del umbral (modo upward).
                 // Con el signo de Range salen las cuatro combinaciones: compresión, expansión, compresión upward y expansión upward.
                 const bool below = p.dyndir->load() > 0.5f;
-                const double thr = p.thr->load(), ratio = std::max (1.0f, p.ratio->load()), knee = p.knee->load();
+                if (rt.autoAvg < -150.0) rt.autoAvg = levelDb;   // umbral automatico: sigue el nivel medio (~1,5 s) y actua 3 dB por encima de el
+                else rt.autoAvg += (std::max (levelDb, -90.0) - rt.autoAvg) * (1.0 - std::exp (-chunkSec / 1.5));
+                const double thr = p.autothr->load() > 0.5f ? rt.autoAvg + 3.0 : (double) p.thr->load(), ratio = std::max (1.0f, p.ratio->load()), knee = p.knee->load();
                 const double over = below ? (thr - levelDb) : (levelDb - thr);
                 double gr = 0.0;
                 if (knee > 0.01 && 2.0 * std::abs (over) <= knee)

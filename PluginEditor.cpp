@@ -21,7 +21,7 @@ static const char* kKnobNames[] = { "Freq", "Gain", "Q", "Slope", "BOOB", "ATTIT
                                      "SP Thr", "SP Range", "SP Ratio", "SP Knee", "SP Attack", "SP Release", "SP Density", "SP From", "SP To", "SP SC Freq", "SP SC Q" };
 
 // escala de frecuencias hasta 21k: 20-100 de 20 en 20, 100-1k de 100 en 100, 1k-10k de 1k en 1k, luego 20k y 21k
-static const float kFreqLabels[] = { 10.f, 20.f, 40.f, 60.f, 80.f, 100.f, 200.f, 300.f, 400.f, 500.f, 600.f, 700.f, 800.f, 900.f,
+static const float kFreqLabels[] = { 10.f, 20.f, 40.f, 60.f, 80.f, 100.f, 200.f, 300.f, 400.f, 500.f, 600.f, 700.f,
                                      1000.f, 2000.f, 3000.f, 4000.f, 5000.f, 6000.f, 7000.f, 8000.f, 9000.f, 10000.f,
                                      20000.f, 21000.f, 30000.f };
 static const int kNumFreqLabels = (int) (sizeof (kFreqLabels) / sizeof (float));
@@ -214,7 +214,7 @@ public:
         nameEd.setTextToShowWhenEmpty (tr ("nombre del preset", "preset name"), juce::Colours::grey);
         addAndMakeVisible (nameEd);
 
-        newTypeBox.addItemList (titq::typeNames(), 1);
+        { juce::StringArray a = titq::typeNames(); a.removeString ("All Pass"); newTypeBox.addItemList (a, 1); }   // All Pass ya no se ofrece (los presets antiguos que lo usan siguen funcionando)
         bandBox.addItemList (ClickConfig::bandClickActions(), 1);
         for (auto* c : { &newTypeBox, &bandBox }) addAndMakeVisible (*c);
 
@@ -276,7 +276,7 @@ public:
 
         // ---- cambios: se aplican al momento sobre la configuración activa ----
         auto& c = proc.clickConfig;
-        newTypeBox.onChange = [this, &c] { c.newBandType = titq::typeNames()[newTypeBox.getSelectedItemIndex()]; };
+        newTypeBox.onChange = [this, &c] { c.newBandType = newTypeBox.getText(); };
         newSlope.onValueChange  = [this, &c] { c.newBandSlope  = newSlope.getValue(); };
         bandBox.onChange = [this, &c] { c.bandDoubleClick = ClickConfig::bandClickActions()[bandBox.getSelectedItemIndex()]; };
         gainClick.onClick = [this, &c] { c.gainFromClick = gainClick.getToggleState(); };
@@ -473,7 +473,7 @@ private:
     void refreshControls()
     {
         const auto& c = proc.clickConfig;
-        newTypeBox.setSelectedItemIndex (juce::jmax (0, titq::typeNames().indexOf (c.newBandType)), juce::dontSendNotification);
+        { juce::StringArray a = titq::typeNames(); a.removeString ("All Pass"); newTypeBox.setSelectedItemIndex (juce::jmax (0, a.indexOf (c.newBandType)), juce::dontSendNotification); }
         newSlope.setValue (c.newBandSlope, juce::dontSendNotification);
         bandBox.setSelectedItemIndex (juce::jmax (0, ClickConfig::bandClickActions().indexOf (c.bandDoubleClick)), juce::dontSendNotification);
         gainClick.setToggleState (c.gainFromClick, juce::dontSendNotification);
@@ -790,7 +790,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     spDirBox.addItemList (juce::StringArray { "SP Comp", "SP Exp" }, 1);
     spSrcBox.addItemList (juce::StringArray { "SC IN", "SC EX" }, 1);
     spFreeBtn.setTooltip (tr ("Sidechain libre del SP: dispara con el nivel de una banda de frecuencias elegida", "Free sidechain for SP: triggers from the level of a chosen frequency band"));
-    for (auto* b : { &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn })
+    for (auto* b : { &autoRelBtn, &autoThrBtn, &spAutoThrBtn, &spAutoRelBtn })
     {
         b->setClickingTogglesState (true);
         b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff10040b));
@@ -799,6 +799,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
         b->setColour (juce::TextButton::textColourOnId, juce::Colours::black);
         addChildComponent (*b);
     }
+    autoThrBtn.setTooltip (tr ("A: umbral automatico (sigue el nivel medio de la señal, sin umbral fijo)", "A: automatic threshold (follows the average level of the signal, no fixed threshold)"));
     autoRelBtn.setTooltip (tr ("A: release automatico (se adapta a la señal)", "A: automatic release (adapts to the signal)"));
     spAutoRelBtn.setTooltip (tr ("A: release automatico del SP (se adapta a la señal)", "A: SP automatic release (adapts to the signal)"));
     spAutoThrBtn.setTooltip (tr ("A: umbral automatico del SP (relativo al espectro, sin umbral fijo)", "A: SP automatic threshold (relative to the spectrum, no fixed threshold)"));
@@ -1062,7 +1063,7 @@ void TitQEditor::selectBand (int b)
     panelOpen = true; panelClosed = false;
     bandButtons[(size_t) b].setToggleState (true, juce::dontSendNotification);
 
-    typeAtt.reset(); onAtt.reset(); soloAtt.reset(); dynAtt.reset(); scSrcAtt.reset(); dirAtt.reset(); freeAtt.reset(); spAtt.reset(); spDirAtt.reset(); spSrcAtt.reset(); spFreeAtt.reset(); spTiltAtt.reset(); chAtt.reset(); autoRelAtt.reset(); spAutoThrAtt.reset(); spAutoRelAtt.reset();
+    typeAtt.reset(); onAtt.reset(); soloAtt.reset(); dynAtt.reset(); scSrcAtt.reset(); dirAtt.reset(); freeAtt.reset(); spAtt.reset(); spDirAtt.reset(); spSrcAtt.reset(); spFreeAtt.reset(); spTiltAtt.reset(); chAtt.reset(); autoRelAtt.reset(); autoThrAtt.reset(); spAutoThrAtt.reset(); spAutoRelAtt.reset();
     typeAtt  = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "type"),   typeBox);
     onAtt    = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "on"),     onBtn);
     soloAtt  = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "solo"),   soloBtn);
@@ -1073,6 +1074,7 @@ void TitQEditor::selectBand (int b)
     spFreeAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "spscfree"), spFreeBtn);
     spTiltAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "sptilt"), spTiltBtn);
     autoRelAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "autorel"), autoRelBtn);
+    autoThrAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "autothr"), autoThrBtn);
     spAutoThrAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "spautothr"), spAutoThrBtn);
     spAutoRelAtt = std::make_unique<ButtonAtt> (proc.apvts, pid (b, "spautorel"), spAutoRelBtn);
     scSrcAtt = std::make_unique<ComboAtt>  (proc.apvts, pid (b, "scsrc"),  scSrcBox);
@@ -1146,7 +1148,7 @@ void TitQEditor::syncSlopeBox (int type)
 
 void TitQEditor::buildTypeMenu (juce::PopupMenu& m, int cur, int off)
 {
-    static const int standard[] = { Bell, LowShelf, LowCut, HighShelf, HighCut, Notch, BandPass, TiltShelf, TiltFlat, AllPass };
+    static const int standard[] = { Bell, LowShelf, LowCut, HighShelf, HighCut, Notch, BandPass, TiltShelf, TiltFlat };
     static const int emu[] = { TITSKY, TIT250 };
     for (int t : standard) m.addItem (t + 1 + off, typeNames()[t], true, t == cur);
     m.addSeparator();
@@ -1375,7 +1377,7 @@ void TitQEditor::layoutPanel()
     for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); { auto cap = knobCaption (i); if (k2[i] || k3[i]) cap = shortCaption (i); knobs[(size_t) i].l.setText (cap, juce::dontSendNotification); } }
     if (boobHigh) { knobs[kQ].l.setText (tr ("Ancho", "Bandwidth"), juce::dontSendNotification); knobs[kSlope].l.setText ("Attit Sel", juce::dontSendNotification); }
     juce::Component* const panelComps[] = { &typeBtn, &onBtn, &soloBtn, &dynBtn, &spBtn, &chBox, &prevBtn, &nextBtn, &bandBtn, &closeBtn, &slopeBox, &expandBtn, &spTab, &dyTab,
-                                            &scSrcBox, &dirBox, &freeBtn, &spDirBox, &spSrcBox, &spFreeBtn, &spTiltBtn, &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn };
+                                            &scSrcBox, &dirBox, &freeBtn, &spDirBox, &spSrcBox, &spFreeBtn, &spTiltBtn, &autoRelBtn, &autoThrBtn, &spAutoThrBtn, &spAutoRelBtn };
     for (auto* c : panelComps) c->setVisible (false);
     for (auto& k : knobs) k.s.setVisible (false);
     scWarn.setVisible (false);
@@ -1494,14 +1496,14 @@ void TitQEditor::layoutPanel()
         btn.setBounds (r.getRight() - S (14), r.getY() - S (14), S (16), S (14));   // sobre la esquina del mando, sin tocar al vecino
         btn.setVisible (true); btn.toFront (false);
     };
-    if (secDyn) placeA (autoRelBtn, kRelease);
+    if (secDyn) { placeA (autoRelBtn, kRelease); placeA (autoThrBtn, kThr); }
     if (secSp) { placeA (spAutoThrBtn, kSpThr); placeA (spAutoRelBtn, kSpRel); }
     {   // las secciones Dynamic / SP aparecen con fundido mientras el panel se ensancha
         const float pL = fullL > 0 ? juce::jlimit (0.f, 1.f, (float) extL / (float) fullL) : 1.f;
         const float pR = fullR > 0 ? juce::jlimit (0.f, 1.f, (float) extR / (float) fullR) : 1.f;
         for (auto* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn, (juce::Component*) &spAutoThrBtn, (juce::Component*) &spAutoRelBtn })
             c->setAlpha (pL);
-        for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn, (juce::Component*) &autoRelBtn })
+        for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn, (juce::Component*) &autoRelBtn, (juce::Component*) &autoThrBtn })
             c->setAlpha (pR);
         for (int i = 0; i < kNumKnobs; ++i) knobs[(size_t) i].s.setAlpha ((k3[i] && nSp > 0) ? pL : (k2[i] && nDy > 0) ? pR : 1.f);
         sectionAlpha = juce::jmin (pL, pR);

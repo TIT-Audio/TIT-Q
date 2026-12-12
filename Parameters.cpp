@@ -87,20 +87,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (makeFloat (pid (b, "release"), n + "Release",    5.f,  3000.f, 150.f, 150.f, "ms", 2, 0.f));
         layout.add (makeFloat (pid (b, "knee"),    n + "Knee",       0.f,  30.f,   6.f,  0.f,   "dB", 3, 0.1f));
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "autorel"), 1 }, n + "Auto Release", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "autothr"), 1 }, n + "Auto Threshold", false));
 
         // SP: dinamica espectral (capa independiente de la dinamica normal; solo actua en las frecuencias que sobresalen)
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "sp"), 1 }, n + "SP Spectral", false));
-        {   // umbral: absoluto en dB; arriba del todo = automatico (relativo al entorno espectral)
-            juce::NormalisableRange<float> r (-80.f, 0.f, 0.1f);
-            auto attrs = juce::AudioParameterFloatAttributes().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return v > -0.05f ? juce::String ("Auto") : trimNum (v, 3) + " dB"; });
-            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { pid (b, "spthr"), 1 }, n + "SP Threshold", r, 0.f, attrs));
-        }
+        layout.add (makeFloat (pid (b, "spthr"), n + "SP Threshold", -80.f, 0.f, -30.f, 0.f, "dB", 3, 0.1f));   // umbral fijo; el automatico es el boton A
         layout.add (makeFloat (pid (b, "spdepth"), n + "SP Range",     -24.f, 24.f,  -2.f, 0.f,  "dB", 3, 0.1f));   // negativo recorta, positivo realza
         layout.add (makeFloat (pid (b, "spratio"), n + "SP Ratio",     1.f,  20.f,   4.f,  4.f,  ":1", 3, 0.1f));
         layout.add (makeFloat (pid (b, "spknee"),  n + "SP Knee",      0.f,  30.f,   6.f,  0.f,  "dB", 3, 0.1f));
         layout.add (makeFloat (pid (b, "spatt"),   n + "SP Attack",    1.f,  500.f,  20.f, 50.f, "ms", 2, 0.f));
         layout.add (makeFloat (pid (b, "sprel"),   n + "SP Release",   10.f, 3000.f, 200.f, 300.f, "ms", 2, 0.f));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "spautothr"), 1 }, n + "SP Auto Threshold", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "spautothr"), 1 }, n + "SP Auto Threshold", true));
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "spautorel"), 1 }, n + "SP Auto Release", false));
         layout.add (makeFloat (pid (b, "spdens"),  n + "SP Density",   0.f,  100.f,  50.f, 0.f,  "%", 3, 1.f));
         layout.add (makeFloat (pid (b, "splo"),    n + "SP From",      20.f, 21000.f, 20.f, 1000.f, "Hz", 2, 0.f));

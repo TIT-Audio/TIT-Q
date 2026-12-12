@@ -228,6 +228,8 @@ private:
     juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free" }, spFreeBtn { "Free" }, spTiltBtn { "Tilt" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" };   // barra de la banda: forma (menu de curvas), banda anterior/siguiente
+    juce::TextButton autoThrBtn { "A" };                          // A del umbral de Dynamic
+    std::unique_ptr<ButtonAtt> autoThrAtt;
     ArrowToggle expandBtn;                                        // despliega/pliega el cajon de dinamica y SP
     std::array<float, titq::kNumBands> boobFreqShown = [] { std::array<float, titq::kNumBands> a; a.fill (-1.f); return a; }();   // frecuencia mostrada de BOOBTEC: se desliza entre pasos
     bool spOpen = true, dyOpen = true;                            // secciones SP (izquierda) y Dynamic (derecha) abiertas o plegadas

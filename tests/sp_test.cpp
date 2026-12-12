@@ -31,7 +31,7 @@ int main()
     // 2) banda activa alrededor de 2 kHz: el tono baja claramente, el ruido casi no
     {
         SpectralEngine e; e.prepare (fs);
-        bands[0].active = true; bands[0].freq = 2000; bands[0].q = 0.7; bands[0].thrDb = 0; bands[0].depthDb = -18; bands[0].ratio = 10; bands[0].attMs = 5; bands[0].relMs = 50;
+        bands[0].active = true; bands[0].freq = 2000; bands[0].q = 0.7; bands[0].autoThr = true; bands[0].depthDb = -18; bands[0].ratio = 10; bands[0].attMs = 5; bands[0].relMs = 50;
         auto a = L, b = R;
         for (int pos = 0; pos < n; pos += 256) { float* q[2] = { a.data() + pos, b.data() + pos }; e.process (q, 2, std::min (256, n - pos), bands); }
         auto rms = [&] (const std::vector<float>& v, int i0, int i1) { double s = 0; for (int i = i0; i < i1; ++i) s += v[(size_t) i] * v[(size_t) i]; return std::sqrt (s / (i1 - i0)); };

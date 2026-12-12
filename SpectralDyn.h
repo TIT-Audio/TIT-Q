@@ -198,7 +198,7 @@ private:
                 const int m = (int) std::lround ((1.0 - std::clamp (b.density, 0.0, 1.0)) * 6.0);   // densidad baja = zonas anchas (nivel suavizado entre bins)
                 const double ca = std::exp (-hopSec / std::max (0.001, b.attMs * 0.001));
                 const double cr = std::exp (-hopSec / (b.autoRel ? 0.04 + 0.5 * sustain[(size_t) bi] : std::max (0.001, b.relMs * 0.001)));
-                const bool autoThr = b.autoThr || b.thrDb > -0.05;
+                const bool autoThr = b.autoThr;
                 const double slope = b.expand ? std::max (0.0, b.ratio - 1.0) : 1.0 - 1.0 / std::max (1.0, b.ratio), knee = std::max (0.0, b.kneeDb);
 
                 // sidechain libre: un único nivel (dB) de la banda scFreq/scQ para todo el fotograma

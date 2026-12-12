@@ -80,7 +80,7 @@ private:
     {
         std::atomic<float> *used, *on, *type, *freq, *gain, *q, *slope, *boost, *atten, *solo,
                            *dyn, *dyndir, *range, *thr, *ratio, *attack, *release, *knee,
-                           *scsrc, *scfree, *scfreq, *scq, *chmode, *autorel, *spautothr, *spautorel,
+                           *scsrc, *scfree, *scfreq, *scq, *chmode, *autorel, *autothr, *spautothr, *spautorel,
                            *sp, *spthr, *spdepth, *spratio, *spknee, *spatt, *sprel, *spdens, *splo, *sphi, *spdir, *spsrc, *spscfree, *spscfreq, *spscq, *sptilt;
     };
 
@@ -95,6 +95,7 @@ private:
         float slowAmt = 0.f;  // reduccion sostenida (suavizado lento): el release automatico se alarga cuando la reduccion dura
         float amount = 0.f; // 0..1 cuánto actúa la banda dinámica
         double ms = 0.0;    // energía media (RMS al cuadrado) del detector
+        double autoAvg = -200.0;   // nivel medio lento (dB) para el umbral automatico de Dynamic
         float fade = 0.f, fadeStart = 0.f, fadeEnd = 0.f;   // fundido de encendido/apagado de la banda (sin clics)
         double sFreq = -1.0, sSlope = 0.0;                  // frecuencia y pendiente suavizadas (filtros de corte)
         int sType = -1;
