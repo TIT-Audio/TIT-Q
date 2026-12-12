@@ -726,7 +726,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     typeBox.addItemList (typeNames(), 1);
     { juce::StringArray a { "SC: Internal", "SC: External" }; for (int k = 1; k <= kNumBands; ++k) a.add ("SC: Band " + juce::String (k)); scSrcBox.addItemList (a, 1); }
     scSrcBox.setTooltip (tr ("Fuente del detector: la señal interna, la entrada externa o la actividad dinámica de otra banda", "Detector source: the internal signal, the external input or the dynamic activity of another band"));
-    dirBox.addItemList (juce::StringArray { "Above threshold", "Below threshold" }, 1);
+    dirBox.addItemList (juce::StringArray { "Above", "Below" }, 1);
     chBox.addItemList (juce::StringArray { "Stereo", "Mid", "Side", "Left", "Right" }, 1);
     chBox.setTooltip (tr ("Modo de canal: ST = estereo, M = mid, S = side, L = solo izquierdo, R = solo derecho", "Channel mode: ST = stereo, M = mid, S = side, L = left only, R = right only"));
     addAndMakeVisible (chBox);
@@ -762,7 +762,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     addAndMakeVisible (typeBox); addAndMakeVisible (onBtn); addAndMakeVisible (soloBtn); addAndMakeVisible (dynBtn); addAndMakeVisible (spBtn);
     spBtn.setTooltip (tr ("SP = dinamica espectral: reduce solo las frecuencias de la banda que sobresalen (anade latencia mientras se use)", "SP = spectral dynamics: reduces only the frequencies of the band that stick out (adds latency while in use)"));
     addAndMakeVisible (scSrcBox); addAndMakeVisible (dirBox); addAndMakeVisible (freeBtn);
-    spDirBox.addItemList (juce::StringArray { "SP: Compress", "SP: Expand" }, 1);
+    spDirBox.addItemList (juce::StringArray { "SP Comp", "SP Exp" }, 1);
     spSrcBox.addItemList (juce::StringArray { "SP SC: Internal", "SP SC: External" }, 1);
     spFreeBtn.setTooltip (tr ("Sidechain libre del SP: dispara con el nivel de una banda de frecuencias elegida", "Free sidechain for SP: triggers from the level of a chosen frequency band"));
     for (auto* b : { &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn })
