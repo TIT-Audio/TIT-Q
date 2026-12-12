@@ -224,6 +224,7 @@ private:
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" };   // barra de la banda: forma (menu de curvas), banda anterior/siguiente
     ArrowToggle expandBtn;                                        // despliega/pliega el cajon de dinamica y SP
+    std::array<float, titq::kNumBands> boobFreqShown = [] { std::array<float, titq::kNumBands> a; a.fill (-1.f); return a; }();   // frecuencia mostrada de BOOBTEC: se desliza entre pasos
     bool spOpen = true, dyOpen = true;                            // secciones SP (izquierda) y Dynamic (derecha) abiertas o plegadas
     juce::TextButton spTab { "SP" }, dyTab { "Dy" };              // cuadraditos que abren/cierran cada seccion
     juce::Rectangle<int> drawerL, drawerR;

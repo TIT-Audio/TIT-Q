@@ -1835,7 +1835,17 @@ void TitQEditor::timerCallback()
             auto& cs = curveSig[(size_t) b];
             magOn[(size_t) b] = false;
             if (! isBandUsed (b)) { cs.valid = false; continue; }
-            const auto s = proc.readBandSettings (b);
+            auto s = proc.readBandSettings (b);
+            if (isBoobtec (s.type))
+            {   // BOOBTEC (pasos fijos): la curva y el nodo se deslizan de un paso al siguiente en vez de saltar
+                float& fs = boobFreqShown[(size_t) b];
+                if (fs <= 0.f || ! std::isfinite (fs)) fs = s.freq;
+                const double lr = std::log ((double) s.freq / (double) fs);
+                if (std::abs (lr) < 0.002) fs = s.freq;
+                else fs = (float) ((double) fs * std::exp (lr * (1.0 - std::exp (-(1000.0 / 60.0) / 70.0))));   // ~210 ms hasta el 95 %
+                s.freq = fs;
+            }
+            else boobFreqShown[(size_t) b] = -1.f;
             const bool dynOn = isDynActive (b);
             const double range = (double) proc.apvts.getRawParameterValue (pid (b, "range"))->load();
             const double amount = (double) proc.dynAmount[(size_t) b].load();
@@ -1968,7 +1978,8 @@ juce::Point<float> TitQEditor::nodePosition (int b) const
     if (s.type == BOOBTEC)                     db = s.boost * (float) kBoobtecDbPerStep - s.atten * (float) kBoobtecAttDbPerStep;
     else if (s.type == BOOBTECHigh)           db = s.boost * (float) kBoobHighDbPerStep - s.atten * (float) kBoobHighAttDbPerStep;
     else if (nodeIsDraggableInGain (s.type))  db = s.gain;
-    return { freqToX (s.freq), dbToY (db) };
+    const float fShow = (isBoobtec (s.type) && boobFreqShown[(size_t) b] > 0.f) ? boobFreqShown[(size_t) b] : s.freq;
+    return { freqToX (fShow), dbToY (db) };
 }
 int TitQEditor::findNode (juce::Point<float> p) const    // solo bandas creadas
 {
