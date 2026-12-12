@@ -325,6 +325,7 @@ private:
     bool curveDirty = true;
     static bool isMouseButtonDownAnywhere() { return juce::Desktop::getInstance().getMainMouseSource().isDragging(); }
     int dragSpBand = -1; float dragSpY0 = 0.f, dragSpDepth0 = 0.f, dragSpW = 1.f;   // arrastre del rango (profundidad) del SP
+    double spWeightAt (int b, int i, const titq::SpBand& sb, double f) const;
     int findSpCurve (juce::Point<float> p, float& weightOut) const;
     int dragRangeBand = -1; float dragRangeY0 = 0.f, dragRange0 = 0.f;   // arrastre de la curva de rango dinamico
     std::unique_ptr<juce::TextEditor> rangeEdit;

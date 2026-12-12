@@ -2079,6 +2079,18 @@ void TitQEditor::mouseExit (const juce::MouseEvent&)
     }
 }
 
+// peso de la sombra SP en el punto i de la rejilla: en los shelves sigue la forma real de la curva de la banda (curva / ganancia), asi la sombra
+// queda paralela al shelf (tambien cerca de Nyquist); en el resto es la zona de la Q
+double TitQEditor::spWeightAt (int b, int i, const titq::SpBand& sb, double f) const
+{
+    if ((sb.shape == 1 || sb.shape == 2) && (size_t) i < magGhost[(size_t) b].size())
+    {
+        const double g = (double) proc.readBandSettings (b).gain;
+        if (std::abs (g) > 0.1) return juce::jlimit (0.0, 1.0, (double) magGhost[(size_t) b][(size_t) i] / g);
+    }
+    return titq::SpectralEngine::zoneWeight (sb, f);
+}
+
 int TitQEditor::findSpCurve (juce::Point<float> p, float& weightOut) const
 {   // borde inferior de la sombra azul del SP de cada banda: se puede agarrar y arrastrar para cambiar su rango
     const auto d = displayArea();
@@ -2092,7 +2104,7 @@ int TitQEditor::findSpCurve (juce::Point<float> p, float& weightOut) const
         if (! isBandUsed (b) || ! isBandOn (b) || (size_t) i >= magGhost[(size_t) b].size() || ! magOn[(size_t) b]) continue;
         const auto sb = proc.readSpBand (b);
         if (! sb.active) continue;
-        const double w = titq::SpectralEngine::zoneWeight (sb, f);
+        const double w = spWeightAt (b, i, sb, f);
         if (w < 0.15) continue;
         const float y0 = dbToY (magGhost[(size_t) b][(size_t) i]);
         const float y1 = dbToY ((float) (magGhost[(size_t) b][(size_t) i] + sb.depthDb * w));
@@ -2759,7 +2771,7 @@ void TitQEditor::paint (juce::Graphics& g)
             const double f = stepFreq[(size_t) i];
             const double base = magGhost[(size_t) b][(size_t) i];
             xs.push_back (x); y0s.push_back (dbToY ((float) base));
-            y1s.push_back (dbToY ((float) (base + sb.depthDb * titq::SpectralEngine::zoneWeight (sb, f))));
+            y1s.push_back (dbToY ((float) (base + sb.depthDb * spWeightAt (b, i, sb, f))));
         }
         bool inEdge = false;   // el borde azul solo se dibuja donde la sombra se separa de la curva de la banda (fuera de la Q no hay linea)
         const float minGap = 0.8f * s;
@@ -2781,7 +2793,7 @@ void TitQEditor::paint (juce::Graphics& g)
         {   // asa del borde (se agarra y se arrastra): aro en la frecuencia de la banda
             const float xh = freqToX ((float) sb.freq);
             const int ih = juce::jlimit (0, steps, juce::roundToInt ((xh - disp.getX()) / disp.getWidth() * (float) steps));
-            const double wh = titq::SpectralEngine::zoneWeight (sb, sb.freq);
+            const double wh = spWeightAt (b, ih, sb, sb.freq);
             const float yh = dbToY ((float) (magGhost[(size_t) b][(size_t) ih] + sb.depthDb * wh));
             g.setColour (spColour.withAlpha (b == selected ? 0.95f : 0.55f));
             g.drawEllipse (xh - 5.f * s, yh - 5.f * s, 10.f * s, 10.f * s, 1.4f * s);
