@@ -2722,12 +2722,12 @@ void TitQEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colours::white.withAlpha (0.06f));
         g.fillPath (spFillPre);
         g.setColour (juce::Colours::white.withAlpha (0.22f));
-        g.strokePath (spLinePre, juce::PathStrokeType (1.f * s));
+        g.strokePath (spLinePre, juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         g.setColour (kPink.withAlpha (0.16f));
         g.fillPath (spFillPost);
         g.setColour (kPink2.withAlpha (0.55f));
-        g.strokePath (spLinePost, juce::PathStrokeType (1.2f * s));
+        g.strokePath (spLinePost, juce::PathStrokeType (1.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
     // curva de escucha del sidechain libre (como Pro-Q): filtro paso banda que se ve y se arrastra (horizontal = frecuencia, vertical = Q, rueda = Q)
@@ -2799,7 +2799,7 @@ void TitQEditor::paint (juce::Graphics& g)
             g.setColour (col.withAlpha (juce::jmin (1.f, (hot ? 0.26f : 0.13f) * opFill)));
             g.fillPath (fill);
             g.setColour (col.withAlpha (hot ? 0.80f : 0.40f));
-            g.strokePath (edge, juce::PathStrokeType ((hot ? 1.4f : 1.f) * s));
+            g.strokePath (edge, juce::PathStrokeType ((hot ? 1.4f : 1.f) * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     }
     // sombra de color de cada banda dinámica: el hueco entre su curva en reposo y su curva con la dinámica a fondo (muy transparente)
@@ -2822,7 +2822,7 @@ void TitQEditor::paint (juce::Graphics& g)
         g.setColour (col.withAlpha (juce::jmin (1.f, (b == selected ? 0.30f : 0.20f) * opShadow)));
         g.fillPath (sh);
         g.setColour (col.withAlpha (0.55f));
-        g.strokePath (edge, juce::PathStrokeType (1.f * s));
+        g.strokePath (edge, juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
     // sombra azul propia del SP: hasta donde puede bajar la zona de la banda (profundidad x peso de la zona), debajo de su curva estatica
     for (int b = 0; b < kNumBands; ++b)
@@ -2855,7 +2855,7 @@ void TitQEditor::paint (juce::Graphics& g)
         g.setColour (spColour.withAlpha (juce::jmin (1.f, (b == selected ? 0.30f : 0.20f) * opShadow)));
         g.fillPath (sh);
         g.setColour (spColour.withAlpha (0.55f));
-        g.strokePath (edge, juce::PathStrokeType (1.f * s));
+        g.strokePath (edge, juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         {   // asa del borde (se agarra y se arrastra): aro en la frecuencia de la banda
             const float xh = freqToX ((float) sb.freq);
             const int ih = juce::jlimit (0, steps, juce::roundToInt ((xh - disp.getX()) / disp.getWidth() * (float) steps));
@@ -2874,12 +2874,12 @@ void TitQEditor::paint (juce::Graphics& g)
     if (anyDyn)
     {
         g.setColour (juce::Colours::white.withAlpha (0.35f));
-        g.strokePath (ghost, juce::PathStrokeType (1.2f * s));
+        g.strokePath (ghost, juce::PathStrokeType (1.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
     g.setColour (kPink.withAlpha (0.25f));
-    g.strokePath (curve, juce::PathStrokeType (7.f * s));
+    g.strokePath (curve, juce::PathStrokeType (7.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.setColour (kPink2);
-    g.strokePath (curve, juce::PathStrokeType (2.2f * s));
+    g.strokePath (curve, juce::PathStrokeType (2.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     // circulito de creacion: aparece sobre la curva al pasar el ratón; ahí se crea la banda con un clic (fuera de la curva, arrastrar dibuja el recuadro de selección)
     if (hoverOn && dragBand < 0 && dragRangeBand < 0 && ! marqueeActive)
