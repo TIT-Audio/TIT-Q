@@ -8,6 +8,7 @@ class CompactBox : public juce::ComboBox
 {
 public:
     bool cycle = false;
+    std::function<juce::String()> shortText;   // texto corto que se muestra en la caja (la lista conserva los nombres completos)
     void paintOverChildren (juce::Graphics& g) override
     {   // tapa lo que dibuja el ComboBox (texto y flecha) y pinta solo el texto corto centrado
         const auto r = getLocalBounds().toFloat().reduced (0.5f);
@@ -15,7 +16,7 @@ public:
         g.setColour (juce::Colour (0xff10040b)); g.fillRoundedRectangle (r, 4.f);
         g.setColour (pink.withAlpha (isMouseOver() ? 0.95f : 0.6f)); g.drawRoundedRectangle (r, 4.f, 1.f);
         g.setColour (juce::Colours::white); g.setFont (juce::Font (juce::FontOptions (r.getHeight() * 0.52f, juce::Font::bold)));
-        g.drawFittedText (getText(), getLocalBounds().reduced (2, 0), juce::Justification::centred, 1, 0.8f);
+        g.drawFittedText (shortText ? shortText() : getText(), getLocalBounds().reduced (2, 0), juce::Justification::centred, 1, 0.8f);
     }
     void showPopup() override
     {
@@ -117,7 +118,7 @@ private:
     bool nodePopup (int pb, juce::Rectangle<float>& box, juce::String* txt, int* knobOf, int& n) const;
     int popupBand() const;
     float opPanel = 0.30f, opFill = 1.f, opShadow = 1.f, opNode = 0.45f;          // opacidades editables en Ajustes
-    bool panelClosed = false; int sectionSel = 1;   // seccion abierta del panel: 1 dinamica, 2 SP
+    bool panelClosed = false;;
     juce::TextButton closeBtn { "x" };
     void timerCallback() override;
     void selectBand (int b);
@@ -191,7 +192,7 @@ private:
     juce::Image background;
     double scale = 1.0;
     double panelScale = 1.0;
-    double panelWShown = 0.0; int panelWTarget = 0; bool animPanel = true; float sectionAlpha = 1.f; int secSide = 1;   // animacion del ancho del panel   // escala fija del panel de la banda
+    double shownL = 0.0, shownR = 0.0; int targetL = 0, targetR = 0; bool animPanel = true; float sectionAlpha = 1.f;   // animacion del ancho del panel   // escala fija del panel de la banda
     double viewFs = 44100.0;     // frecuencia de muestreo real del filtrado (con oversampling) para dibujar la curva
 
     // globales
@@ -208,7 +209,8 @@ private:
     // banda seleccionada
     int selected = 0;
     std::array<juce::TextButton, titq::kNumBands> bandButtons;
-    juce::ComboBox typeBox, chBox;
+    juce::ComboBox typeBox;
+    CompactBox chBox, slopeBox;                                   // canal (ST/M/S/L/R) y pendiente (solo el numero) en cajas compactas
     CompactBox scSrcBox, dirBox, spDirBox, spSrcBox;
     juce::TextButton undoBtn { "Undo" }, redoBtn { "Redo" }, abBtn { "A" }, abCopyBtn { "A>B" };
     juce::ToggleButton agBtn { "Auto Gain" };
@@ -216,9 +218,10 @@ private:
     juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free" }, spFreeBtn { "Free" }, spTiltBtn { "Tilt" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" };   // barra de la banda: forma (menu de curvas), banda anterior/siguiente
-    juce::ComboBox slopeBox;                                      // pendiente como menu (6, 12, 18... dB/oct), sin ruleta, como en Pro-Q
     ArrowToggle expandBtn;                                        // despliega/pliega el cajon de dinamica y SP
-    bool drawerOpen = true;
+    bool spOpen = true, dyOpen = true;                            // secciones SP (izquierda) y Dynamic (derecha) abiertas o plegadas
+    juce::TextButton spTab { "SP" }, dyTab { "Dy" };              // cuadraditos que abren/cierran cada seccion
+    juce::Rectangle<int> drawerL, drawerR;
     juce::Rectangle<int> barRect, drawerRect;                     // barra de la banda (bajo la grafica) y cajon (bajo la ventana base)
     std::vector<std::pair<juce::Rectangle<int>, juce::String>> barCaptions;
     double logicalH = 614.0;                                      // alto logico de la ventana (614 + cajon desplegado)

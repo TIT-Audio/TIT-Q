@@ -728,7 +728,8 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     scSrcBox.setTooltip (tr ("Fuente del detector: la señal interna, la entrada externa o la actividad dinámica de otra banda", "Detector source: the internal signal, the external input or the dynamic activity of another band"));
     dirBox.addItemList (juce::StringArray { "Above", "Below" }, 1);
     chBox.addItemList (juce::StringArray { "Stereo", "Mid", "Side", "Left", "Right" }, 1);
-    chBox.setTooltip (tr ("Modo de canal: Stereo, Mid (centro), Side (laterales), Left (solo izquierdo) o Right (solo derecho)", "Channel mode: Stereo, Mid (centre), Side, Left only or Right only"));
+    chBox.setTooltip (tr ("Canal: ST = estéreo, M = centro (Mid), S = laterales (Side), L = solo izquierdo, R = solo derecho", "Channel: ST = stereo, M = mid, S = side, L = left only, R = right only"));
+    chBox.shortText = [this] { static const char* n[] = { "ST", "M", "S", "L", "R" }; const int id = chBox.getSelectedId(); return juce::String (id >= 1 && id <= 5 ? n[id - 1] : "ST"); };
     addAndMakeVisible (chBox);
     // con varias bandas seleccionadas, On / Solo / Dyn / SP se aplican a todas a la vez
     auto groupApply = [this] (juce::Button& btn, const char* name)
@@ -764,7 +765,6 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     addAndMakeVisible (scSrcBox); addAndMakeVisible (dirBox); addAndMakeVisible (freeBtn);
     spDirBox.addItemList (juce::StringArray { "SP Comp", "SP Exp" }, 1);
     spSrcBox.addItemList (juce::StringArray { "SC IN", "SC EX" }, 1);
-    dirBox.cycle = spDirBox.cycle = spSrcBox.cycle = true;
     spFreeBtn.setTooltip (tr ("Sidechain libre del SP: dispara con el nivel de una banda de frecuencias elegida", "Free sidechain for SP: triggers from the level of a chosen frequency band"));
     for (auto* b : { &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn })
     {
@@ -817,18 +817,21 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     bandBtn.onClick = [this] { showBandMenu(); };
     bandBtn.setTooltip (tr ("Elegir banda (1 a 32)", "Choose band (1 to 32)"));
     addAndMakeVisible (prevBtn); addAndMakeVisible (nextBtn); addAndMakeVisible (bandBtn);
-    expandBtn.setToggleState (drawerOpen, juce::dontSendNotification);
-    expandBtn.onClick = [this]
-    {   // flecha: abre la seccion de dinamica o de SP a la derecha (si estan las dos, alterna) y la cierra
-        const bool dyn = proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f, sp = proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f;
-        if (! drawerOpen) { drawerOpen = true; sectionSel = dyn ? 1 : 2; }
-        else if (dyn && sp && sectionSel == 1) sectionSel = 2;
-        else drawerOpen = false;
-        expandBtn.setToggleState (drawerOpen, juce::dontSendNotification); updateEnabledStates(); repaint();
-    };
-    expandBtn.setTooltip (tr ("Desplegar o plegar la dinámica y el SP de la banda", "Show or hide the band's dynamics and SP"));
+    for (auto* t : { &spTab, &dyTab })
+    {
+        t->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff10040b));
+        t->setColour (juce::TextButton::buttonOnColourId, kPink);
+        t->setColour (juce::TextButton::textColourOffId, juce::Colour (0xffffd0e8));
+        t->setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        addChildComponent (*t);
+    }
+    spTab.onClick = [this] { spOpen = ! spOpen; updateEnabledStates(); repaint(); };
+    dyTab.onClick = [this] { dyOpen = ! dyOpen; updateEnabledStates(); repaint(); };
+    spTab.setTooltip (tr ("Abrir o cerrar los mandos del SP (a la izquierda)", "Show or hide the SP controls (on the left)"));
+    dyTab.setTooltip (tr ("Abrir o cerrar los mandos de Dynamic (a la derecha)", "Show or hide the Dynamic controls (on the right)"));
     addChildComponent (expandBtn);
     slopeBox.setTooltip (tr ("Pendiente del filtro (dB por octava)", "Filter slope (dB per octave)"));
+    slopeBox.shortText = [this] { return slopeBox.getText().upToFirstOccurrenceOf (" ", false, false); };
     slopeBox.onChange = [this] { const int id = slopeBox.getSelectedId(); if (id > 0 && id - 1 < (int) slopeVals.size()) setParamGesture (pid (selected, "slope"), slopeVals[(size_t) id - 1]); };
     addChildComponent (slopeBox);
 
@@ -1226,7 +1229,7 @@ void TitQEditor::updateEnabledStates()
     {   // el cajon se abre solo al encender Dinamica o SP en la banda activa
         const bool dyn = used && ! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
         const bool sp  = used && ! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f;
-        if (selected == lastBandForDrawer && ((dyn && ! lastDynOn) || (sp && ! lastSpOn))) { drawerOpen = true; sectionSel = (sp && ! lastSpOn) ? 2 : 1; expandBtn.setToggleState (true, juce::dontSendNotification); }
+        if (selected == lastBandForDrawer) { if (dyn && ! lastDynOn) dyOpen = true; if (sp && ! lastSpOn) spOpen = true; }
         lastBandForDrawer = selected; lastDynOn = dyn; lastSpOn = sp;
     }
     syncSlopeBox (type);
@@ -1325,10 +1328,10 @@ void TitQEditor::layoutPanel()
     const bool spFreeOn = spOn && proc.apvts.getRawParameterValue (pid (selected, "spscfree"))->load() > 0.5f;
     const bool show = used && ! panelClosed;
     // una sola fila abajo: a la derecha de los mandos principales se despliega UNA seccion (dinamica o SP) con la flecha
-    const bool secDyn = show && drawerOpen && dynOn && (sectionSel != 2 || ! spOn);
-    const bool secSp  = show && drawerOpen && spOn && ! secDyn;
+    const bool secDyn = show && dyOpen && dynOn;     // Dynamic se abre a la derecha y SP a la izquierda, pueden estar las dos a la vez
+    const bool secSp  = show && spOpen && spOn;
     const bool useSlopeBox = (type == Bell || type == LowShelf || type == HighShelf || type == LowCut || type == HighCut);
-    panelRect = {}; barRect = {}; drawerRect = {}; barCaptions.clear(); knobCaps.clear();
+    panelRect = {}; barRect = {}; drawerRect = {}; drawerL = {}; drawerR = {}; barCaptions.clear(); knobCaps.clear();
     deleteBtn.setVisible (false); typeBox.setVisible (false);
 
     bool k1[kNumKnobs] = {}, k2[kNumKnobs] = {}, k3[kNumKnobs] = {};
@@ -1346,68 +1349,68 @@ void TitQEditor::layoutPanel()
 
     for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); { auto cap = knobCaption (i); if (k2[i] || k3[i]) cap = shortCaption (i); knobs[(size_t) i].l.setText (cap, juce::dontSendNotification); } }
     if (boobHigh) { knobs[kQ].l.setText (tr ("Ancho", "Bandwidth"), juce::dontSendNotification); knobs[kSlope].l.setText ("Attit Sel", juce::dontSendNotification); }
-    juce::Component* const panelComps[] = { &typeBtn, &onBtn, &soloBtn, &dynBtn, &spBtn, &chBox, &prevBtn, &nextBtn, &bandBtn, &closeBtn, &slopeBox, &expandBtn,
+    juce::Component* const panelComps[] = { &typeBtn, &onBtn, &soloBtn, &dynBtn, &spBtn, &chBox, &prevBtn, &nextBtn, &bandBtn, &closeBtn, &slopeBox, &expandBtn, &spTab, &dyTab,
                                             &scSrcBox, &dirBox, &freeBtn, &spDirBox, &spSrcBox, &spFreeBtn, &spTiltBtn, &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn };
     for (auto* c : panelComps) c->setVisible (false);
     for (auto& k : knobs) k.s.setVisible (false);
     scWarn.setVisible (false);
-    if (! show) { valueEd.setVisible (false); panelWShown = 0.0; panelWTarget = 0; return; }
+    if (! show) { valueEd.setVisible (false); shownL = shownR = 0.0; targetL = targetR = 0; return; }
 
     const auto d = displayArea().toNearestInt();
     std::vector<int> main; for (int i = 0; i < kNumKnobs; ++i) if (k1[i]) main.push_back (i);
     auto dia = [&] (int i) { return S (i == kGain ? 66 : 56); };
     int knobsW = 0; for (int i : main) knobsW += dia (i) + S (16);
-    const int leftW = S (104), pad = S (14), secLeft = S (58);   // columna de cajas cortas de la seccion
-    int nSec = 0; const bool* kSec = secDyn ? k2 : k3;
-    if (secDyn || secSp) for (int i = 0; i < kNumKnobs; ++i) nSec += kSec[i];
+    const int leftW = S (52), pad = S (14), secLeft = S (44);   // columna izquierda muy compacta y cajas cortas en las secciones
+    int nSp = 0, nDy = 0;
+    if (secSp)  for (int i = 0; i < kNumKnobs; ++i) nSp += k3[i];
+    if (secDyn) for (int i = 0; i < kNumKnobs; ++i) nDy += k2[i];
+    const int nSec = nSp + nDy, nSecs = (nSp > 0 ? 1 : 0) + (nDy > 0 ? 1 : 0);
     // El bloque principal (tipo, mandos de frecuencia/ganancia/Q) queda fijo; la seccion SP se despliega hacia la IZQUIERDA y la de Dynamic hacia la DERECHA
-    const int Wmain = juce::jmax (pad + leftW + S (8) + knobsW + pad, S (440));
+    const int Wmain = juce::jmax (pad + leftW + S (8) + knobsW + pad, S (396));
     const int fixedSec = S (12) + secLeft + S (8) + S (6);
-    int cellW = S (48);   // si la seccion no cabe en la grafica (ventana pequeña) las celdas se estrechan
-    if (nSec > 0) cellW = juce::jlimit (S (36), S (48), (d.getWidth() - S (16) - Wmain - fixedSec) / nSec);
-    const int secWfull = nSec > 0 ? fixedSec + nSec * cellW : 0;
-    if (nSec > 0)
-    {
-        const int side = secDyn ? 1 : -1;
-        if (side != secSide) { panelWShown = 0.0; secSide = side; }   // cambia de lado: la seccion nueva se abre desde cero
-    }
-    panelWTarget = secWfull;
-    if (! animPanel) panelWShown = panelWTarget;
-    const int ext = juce::jmax (0, juce::roundToInt (panelWShown));   // anchura que ocupa ahora la seccion (animada)
+    int cellW = S (46);   // si las secciones no caben en la grafica las celdas se estrechan
+    if (nSec > 0) cellW = juce::jlimit (S (26), S (46), (d.getWidth() - S (16) - Wmain - fixedSec * nSecs) / nSec);
+    const int fullL = nSp > 0 ? fixedSec + nSp * cellW : 0, fullR = nDy > 0 ? fixedSec + nDy * cellW : 0;
+    targetL = fullL; targetR = fullR;
+    if (! animPanel) { shownL = targetL; shownR = targetR; }
+    const int extL = juce::jmax (0, juce::roundToInt (shownL)), extR = juce::jmax (0, juce::roundToInt (shownR));   // anchuras animadas
     int mainX = d.getCentreX() - Wmain / 2;
-    if (secSide < 0) mainX = juce::jmax (mainX, d.getX() + S (8) + ext);
-    else             mainX = juce::jmin (mainX, d.getRight() - S (8) - Wmain - ext);
+    mainX = juce::jmin (mainX, d.getRight() - S (8) - Wmain - extR);
+    mainX = juce::jmax (mainX, d.getX() + S (8) + extL);
     const int H = S (128);
     const int px = mainX, py = d.getBottom() - S (10) - H;
-    barRect = { secSide < 0 ? px - ext : px, py, Wmain + ext, H };
+    barRect = { px - extL, py, Wmain + extL + extR, H };
     const int my = py;
 
     // franja superior: On / Solo / Dyn / SP a la izquierda; banda anterior-siguiente, desplegar y cerrar a la derecha
-    const int ty = my + S (6), th = S (20);
+    const int ty = my + S (6), th = S (20), gp = S (3);
     int x = px + pad;
-    onBtn.setBounds (x, ty, S (40), th); x += S (44);
-    soloBtn.setBounds (x, ty, S (46), th); x += S (50);
-    if (! noGain) { dynBtn.setBounds (x, ty, S (60), th); x += S (64); spBtn.setBounds (x, ty, S (40), th); x += S (44); }
+    const int tabW = S (24);
+    if (! noGain) { spTab.setBounds (x, ty, tabW, th); x += tabW + gp; }
+    onBtn.setBounds (x, ty, S (36), th); x += S (36) + gp;
+    soloBtn.setBounds (x, ty, S (42), th); x += S (42) + gp;
+    if (! noGain) { dynBtn.setBounds (x, ty, S (56), th); x += S (56) + gp; spBtn.setBounds (x, ty, S (34), th); x += S (34) + gp; }
     int xr = px + Wmain - pad;
-    closeBtn.setBounds (xr - S (20), ty, S (20), th); xr -= S (24);
-    if (dynOn || spOn) { expandBtn.setBounds (xr - S (24), ty, S (24), th); xr -= S (28); }
-    nextBtn.setBounds (xr - S (22), ty, S (22), th); xr -= S (24);
-    bandBtn.setBounds (xr - S (62), ty, S (62), th); xr -= S (64);
+    closeBtn.setBounds (xr - S (20), ty, S (20), th); xr -= S (20) + gp;
+    if (! noGain) { dyTab.setBounds (xr - tabW, ty, tabW, th); xr -= tabW + gp; }
+    nextBtn.setBounds (xr - S (22), ty, S (22), th); xr -= S (22) + gp;
+    bandBtn.setBounds (xr - S (60), ty, S (60), th); xr -= S (60) + gp;
     prevBtn.setBounds (xr - S (22), ty, S (22), th);
     for (auto* c : { (juce::Component*) &typeBtn, (juce::Component*) &onBtn, (juce::Component*) &soloBtn, (juce::Component*) &chBox,
                      (juce::Component*) &prevBtn, (juce::Component*) &nextBtn, (juce::Component*) &bandBtn, (juce::Component*) &closeBtn })
         c->setVisible (true);
     dynBtn.setVisible (! noGain); spBtn.setVisible (! noGain);
-    expandBtn.setVisible (dynOn || spOn);
+    spTab.setVisible (spOn); dyTab.setVisible (dynOn);
+    spTab.setToggleState (spOpen, juce::dontSendNotification); dyTab.setToggleState (dyOpen, juce::dontSendNotification);
     slopeBox.setVisible (useSlopeBox);
-    if (secDyn && x + S (200) < xr - S (70)) { scWarn.setBounds (x + S (4), ty, xr - S (70) - x - S (4), th); }
+    if (secDyn && extR > S (70)) scWarn.setBounds (px + Wmain + S (4), ty, extR - S (8), th);
 
     typeBtn.setBounds (px + pad, my + S (32), leftW, S (26));
     slopeBox.setBounds (px + pad, my + S (62), leftW, S (24));
     chBox.setBounds (px + pad, my + S (92), leftW, S (24));
 
     const int areaH = S (66);
-    int kx = px + pad + leftW + S (8);
+    int kx = px + pad + leftW + S (8) + juce::jmax (0, (Wmain - (pad + leftW + S (8) + knobsW + pad)) / 2);   // los mandos principales quedan centrados
     for (int i : main)
     {
         const int dm = dia (i), cell = dm + S (16);
@@ -1418,35 +1421,38 @@ void TitQEditor::layoutPanel()
         kx += cell;
     }
 
-    // seccion desplegable a la derecha (misma fila): menus a la izquierda y sus mandos
-    if (nSec > 0)
+    // secciones desplegables (misma fila): menus a la izquierda de cada una y sus mandos
+    auto placeKnobs = [&] (const bool* kSec, int cx)
     {
-        const int sx = secSide < 0 ? px - secWfull : px + Wmain;
-        drawerRect = { sx, my + S (30), secWfull, H - S (36) };
-        const int cx = sx + S (8);
-        if (secDyn)
-        {
-            dirBox.setBounds (cx, my + S (34), secLeft, S (22)); scSrcBox.setBounds (cx, my + S (62), secLeft, S (22)); freeBtn.setBounds (cx, my + S (90), secLeft, S (22));
-            for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn }) c->setVisible (true);
-        }
-        else
-        {
-            spDirBox.setBounds (cx, my + S (30), secLeft, S (20)); spSrcBox.setBounds (cx, my + S (52), secLeft, S (20));
-            spFreeBtn.setBounds (cx, my + S (74), secLeft, S (20)); spTiltBtn.setBounds (cx, my + S (96), secLeft, S (20));
-            for (auto* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn }) c->setVisible (true);
-        }
         const int dm = juce::jmin (S (44), cellW - S (4));
         int tx = cx + secLeft + S (8);
-        const int w = cellW;
         for (int i = 0; i < kNumKnobs; ++i) if (kSec[i])
         {
-            knobs[(size_t) i].s.setBounds (tx + (w - dm) / 2, my + S (30) + (areaH - dm) / 2, dm, dm);
+            knobs[(size_t) i].s.setBounds (tx + (cellW - dm) / 2, my + S (30) + (areaH - dm) / 2, dm, dm);
             knobs[(size_t) i].s.setVisible (true);
             knobs[(size_t) i].s.setTooltip (knobCaption (i));
-            knobCaps.push_back ({ i, juce::Rectangle<int> (tx, my + S (30) + areaH + S (1), w, S (15)) });
-            tx += w;
+            knobCaps.push_back ({ i, juce::Rectangle<int> (tx, my + S (30) + areaH + S (1), cellW, S (15)) });
+            tx += cellW;
         }
+    };
+    if (nSp > 0)
+    {
+        const int cx = px - fullL + S (8);
+        drawerL = { px - extL, my + S (30), extL, H - S (36) };
+        spDirBox.setBounds (cx, my + S (30), secLeft, S (20)); spSrcBox.setBounds (cx, my + S (52), secLeft, S (20));
+        spFreeBtn.setBounds (cx, my + S (74), secLeft, S (20)); spTiltBtn.setBounds (cx, my + S (96), secLeft, S (20));
+        for (auto* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn }) c->setVisible (true);
+        placeKnobs (k3, cx);
     }
+    if (nDy > 0)
+    {
+        const int cx = px + Wmain + S (8);
+        drawerR = { px + Wmain, my + S (30), extR, H - S (36) };
+        dirBox.setBounds (cx, my + S (34), secLeft, S (22)); scSrcBox.setBounds (cx, my + S (62), secLeft, S (22)); freeBtn.setBounds (cx, my + S (90), secLeft, S (22));
+        for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn }) c->setVisible (true);
+        placeKnobs (k2, cx);
+    }
+    drawerRect = drawerL.getUnion (drawerR);
     // botones A (automatico) junto al umbral del SP y a cada release: esquina superior derecha de su mando
     auto placeA = [&] (juce::TextButton& btn, int knobIdx)
     {
@@ -1459,13 +1465,14 @@ void TitQEditor::layoutPanel()
     if (secDyn) placeA (autoRelBtn, kRelease);
     if (secSp) { placeA (spAutoThrBtn, kSpThr); placeA (spAutoRelBtn, kSpRel); }
     {   // las secciones Dynamic / SP aparecen con fundido mientras el panel se ensancha
-        const float prog = secWfull > 0 ? juce::jlimit (0.f, 1.f, (float) ext / (float) secWfull) : 1.f;
-        for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn, (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox,
-                         (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn, (juce::Component*) &autoRelBtn, (juce::Component*) &spAutoThrBtn, (juce::Component*) &spAutoRelBtn })
-            c->setAlpha (prog);
-        for (int i = 0; i < kNumKnobs; ++i) if (kSec[i] && nSec > 0) knobs[(size_t) i].s.setAlpha (prog);
-        for (int i = 0; i < kNumKnobs; ++i) if (! (kSec[i] && nSec > 0)) knobs[(size_t) i].s.setAlpha (1.f);
-        sectionAlpha = prog;
+        const float pL = fullL > 0 ? juce::jlimit (0.f, 1.f, (float) extL / (float) fullL) : 1.f;
+        const float pR = fullR > 0 ? juce::jlimit (0.f, 1.f, (float) extR / (float) fullR) : 1.f;
+        for (auto* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn, (juce::Component*) &spAutoThrBtn, (juce::Component*) &spAutoRelBtn })
+            c->setAlpha (pL);
+        for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn, (juce::Component*) &autoRelBtn })
+            c->setAlpha (pR);
+        for (int i = 0; i < kNumKnobs; ++i) knobs[(size_t) i].s.setAlpha ((k3[i] && nSp > 0) ? pL : (k2[i] && nDy > 0) ? pR : 1.f);
+        sectionAlpha = juce::jmin (pL, pR);
     }
     valueEd.toFront (false);
 }
@@ -1720,10 +1727,16 @@ void TitQEditor::setBoobtecFreqKnob (int mode)
 void TitQEditor::timerCallback()
 {
     animPanel = TitQProcessor::settingInt ("animPanel", 1) == 1;
-    if (std::abs (panelWTarget - panelWShown) > 0.5)
-    {   // el panel se ensancha / estrecha con suavidad al abrir o cerrar la seccion Dynamic / SP
-        if (! animPanel) panelWShown = panelWTarget;
-        else { panelWShown += (panelWTarget - panelWShown) * (1.0 - std::exp (-(1000.0 / 60.0) / 55.0)); if (std::abs (panelWTarget - panelWShown) <= 0.5) panelWShown = panelWTarget; }
+    if (std::abs (targetL - shownL) > 0.5 || std::abs (targetR - shownR) > 0.5)
+    {   // el panel se ensancha / estrecha con suavidad al abrir o cerrar las secciones Dynamic / SP
+        if (! animPanel) { shownL = targetL; shownR = targetR; }
+        else
+        {
+            const double k = 1.0 - std::exp (-(1000.0 / 60.0) / 55.0);
+            shownL += (targetL - shownL) * k; shownR += (targetR - shownR) * k;
+            if (std::abs (targetL - shownL) <= 0.5) shownL = targetL;
+            if (std::abs (targetR - shownR) <= 0.5) shownR = targetR;
+        }
         layoutPanel(); repaint();
     }
     if (holdBand >= 0 && hoverNode < 0 && editKnob < 0 && juce::Time::getMillisecondCounter() >= holdUntil)
@@ -2950,11 +2963,9 @@ void TitQEditor::paint (juce::Graphics& g)
         g.fillRoundedRectangle (pr, 14.f * ps);
         g.setColour (kPink.withAlpha (juce::jmin (1.f, 0.35f + opPanel)));
         g.drawRoundedRectangle (pr, 14.f * ps, 1.1f);
-        if (! drawerRect.isEmpty())
-        {
-            g.setColour (kPink.withAlpha (0.30f));
-            g.drawVerticalLine (secSide < 0 ? drawerRect.getRight() : drawerRect.getX(), (float) drawerRect.getY(), (float) drawerRect.getBottom());
-        }
+        g.setColour (kPink.withAlpha (0.30f));
+        if (! drawerL.isEmpty()) g.drawVerticalLine (drawerL.getRight(), (float) drawerL.getY(), (float) drawerL.getBottom());
+        if (! drawerR.isEmpty()) g.drawVerticalLine (drawerR.getX(), (float) drawerR.getY(), (float) drawerR.getBottom());
         g.setFont (juce::Font (juce::FontOptions (10.f * ps, juce::Font::bold)));
         for (const auto& kc : knobCaps)
         {
