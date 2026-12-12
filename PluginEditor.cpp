@@ -724,11 +724,11 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     bandButtons[0].setToggleState (true, juce::dontSendNotification);
 
     typeBox.addItemList (typeNames(), 1);
-    { juce::StringArray a { "SC: Internal", "SC: External" }; for (int k = 1; k <= kNumBands; ++k) a.add ("SC: Band " + juce::String (k)); scSrcBox.addItemList (a, 1); }
+    { juce::StringArray a { "SC IN", "SC EX" }; for (int k = 1; k <= kNumBands; ++k) a.add ("SC B" + juce::String (k)); scSrcBox.addItemList (a, 1); }
     scSrcBox.setTooltip (tr ("Fuente del detector: la señal interna, la entrada externa o la actividad dinámica de otra banda", "Detector source: the internal signal, the external input or the dynamic activity of another band"));
     dirBox.addItemList (juce::StringArray { "Above", "Below" }, 1);
     chBox.addItemList (juce::StringArray { "Stereo", "Mid", "Side", "Left", "Right" }, 1);
-    chBox.setTooltip (tr ("Modo de canal: ST = estereo, M = mid, S = side, L = solo izquierdo, R = solo derecho", "Channel mode: ST = stereo, M = mid, S = side, L = left only, R = right only"));
+    chBox.setTooltip (tr ("Modo de canal: Stereo, Mid (centro), Side (laterales), Left (solo izquierdo) o Right (solo derecho)", "Channel mode: Stereo, Mid (centre), Side, Left only or Right only"));
     addAndMakeVisible (chBox);
     // con varias bandas seleccionadas, On / Solo / Dyn / SP se aplican a todas a la vez
     auto groupApply = [this] (juce::Button& btn, const char* name)
@@ -763,7 +763,8 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     spBtn.setTooltip (tr ("SP = dinamica espectral: reduce solo las frecuencias de la banda que sobresalen (anade latencia mientras se use)", "SP = spectral dynamics: reduces only the frequencies of the band that stick out (adds latency while in use)"));
     addAndMakeVisible (scSrcBox); addAndMakeVisible (dirBox); addAndMakeVisible (freeBtn);
     spDirBox.addItemList (juce::StringArray { "SP Comp", "SP Exp" }, 1);
-    spSrcBox.addItemList (juce::StringArray { "SP SC: Internal", "SP SC: External" }, 1);
+    spSrcBox.addItemList (juce::StringArray { "SC IN", "SC EX" }, 1);
+    dirBox.cycle = spDirBox.cycle = spSrcBox.cycle = true;
     spFreeBtn.setTooltip (tr ("Sidechain libre del SP: dispara con el nivel de una banda de frecuencias elegida", "Free sidechain for SP: triggers from the level of a chosen frequency band"));
     for (auto* b : { &autoRelBtn, &spAutoThrBtn, &spAutoRelBtn })
     {
@@ -1286,11 +1287,11 @@ juce::String TitQEditor::shortCaption (int i) const
     switch (i)
     {
         case kRange: case kSpDepth:  return tr ("Rg", "Rg");
-        case kThr:   case kSpThr:    return tr ("U", "T");
+        case kThr:   case kSpThr:    return "THR";
         case kRatio: case kSpRatio:  return "Rt";
         case kAttack: case kSpAtt:   return "A";
         case kRelease: case kSpRel:  return "R";
-        case kKnee:  case kSpKnee:   return "K";
+        case kKnee:  case kSpKnee:   return "Kn";
         case kSpDens:                return "D";
         case kScFreq: case kSpScFreq: return "F";
         case kScQ:   case kSpScQ:    return "Q";
@@ -1356,14 +1357,14 @@ void TitQEditor::layoutPanel()
     std::vector<int> main; for (int i = 0; i < kNumKnobs; ++i) if (k1[i]) main.push_back (i);
     auto dia = [&] (int i) { return S (i == kGain ? 66 : 56); };
     int knobsW = 0; for (int i : main) knobsW += dia (i) + S (16);
-    const int leftW = S (104), pad = S (14), secLeft = S (112);
+    const int leftW = S (104), pad = S (14), secLeft = S (58);   // columna de cajas cortas de la seccion
     int nSec = 0; const bool* kSec = secDyn ? k2 : k3;
     if (secDyn || secSp) for (int i = 0; i < kNumKnobs; ++i) nSec += kSec[i];
     // El bloque principal (tipo, mandos de frecuencia/ganancia/Q) queda fijo; la seccion SP se despliega hacia la IZQUIERDA y la de Dynamic hacia la DERECHA
     const int Wmain = juce::jmax (pad + leftW + S (8) + knobsW + pad, S (440));
     const int fixedSec = S (12) + secLeft + S (8) + S (6);
-    int cellW = S (56);   // si la seccion no cabe en la grafica (ventana pequeña) las celdas se estrechan
-    if (nSec > 0) cellW = juce::jlimit (S (36), S (56), (d.getWidth() - S (16) - Wmain - fixedSec) / nSec);
+    int cellW = S (48);   // si la seccion no cabe en la grafica (ventana pequeña) las celdas se estrechan
+    if (nSec > 0) cellW = juce::jlimit (S (36), S (48), (d.getWidth() - S (16) - Wmain - fixedSec) / nSec);
     const int secWfull = nSec > 0 ? fixedSec + nSec * cellW : 0;
     if (nSec > 0)
     {
@@ -1425,7 +1426,7 @@ void TitQEditor::layoutPanel()
         const int cx = sx + S (8);
         if (secDyn)
         {
-            dirBox.setBounds (cx, my + S (32), secLeft, S (24)); scSrcBox.setBounds (cx, my + S (62), secLeft, S (24)); freeBtn.setBounds (cx, my + S (92), secLeft, S (24));
+            dirBox.setBounds (cx, my + S (34), secLeft, S (22)); scSrcBox.setBounds (cx, my + S (62), secLeft, S (22)); freeBtn.setBounds (cx, my + S (90), secLeft, S (22));
             for (auto* c : { (juce::Component*) &dirBox, (juce::Component*) &scSrcBox, (juce::Component*) &freeBtn }) c->setVisible (true);
         }
         else
@@ -1434,7 +1435,7 @@ void TitQEditor::layoutPanel()
             spFreeBtn.setBounds (cx, my + S (74), secLeft, S (20)); spTiltBtn.setBounds (cx, my + S (96), secLeft, S (20));
             for (auto* c : { (juce::Component*) &spDirBox, (juce::Component*) &spSrcBox, (juce::Component*) &spFreeBtn, (juce::Component*) &spTiltBtn }) c->setVisible (true);
         }
-        const int dm = juce::jmin (S (46), cellW - S (4));
+        const int dm = juce::jmin (S (44), cellW - S (4));
         int tx = cx + secLeft + S (8);
         const int w = cellW;
         for (int i = 0; i < kNumKnobs; ++i) if (kSec[i])
@@ -1452,7 +1453,7 @@ void TitQEditor::layoutPanel()
         const auto& sl = knobs[(size_t) knobIdx].s;
         if (! sl.isVisible()) return;
         const auto r = sl.getBounds();
-        btn.setBounds (r.getRight() - S (10), r.getY() - S (4), S (18), S (16));
+        btn.setBounds (r.getRight() - S (14), r.getY() - S (14), S (16), S (14));   // sobre la esquina del mando, sin tocar al vecino
         btn.setVisible (true); btn.toFront (false);
     };
     if (secDyn) placeA (autoRelBtn, kRelease);

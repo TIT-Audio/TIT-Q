@@ -3,67 +3,24 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 
-// Selector de canal (como Pro-Q): boton con icono de dos circulos, punto de color y nombre; el desplegable lista Left/Right/Stereo/Mid/Side con sus iconos
-// Ids del ComboBox: 1 ST, 2 M, 3 S, 4 L, 5 R (= valor de chmode + 1)
-class ChannelBox : public juce::ComboBox
+// Caja compacta de las secciones Dynamic / SP: sin flecha, texto centrado y corto. Con 2 opciones, un clic alterna entre ellas (no abre lista)
+class CompactBox : public juce::ComboBox
 {
 public:
-    ChannelBox() { setColour (juce::ComboBox::textColourId, juce::Colours::transparentBlack); setColour (juce::ComboBox::arrowColourId, juce::Colours::transparentBlack); }
-    static juce::Colour dotColour (int id)
-    {   switch (id) { case 4: return juce::Colours::white; case 5: return juce::Colour (0xffff4a4a); case 1: return juce::Colour (0xffffb020);
-                      case 2: return juce::Colour (0xff3fd75a); default: return juce::Colour (0xff3aa0ff); } }
-    static juce::String nameOf (int id)
-    {   switch (id) { case 4: return "Left"; case 5: return "Right"; case 1: return "Stereo"; case 2: return "Mid"; default: return "Side"; } }
-    // icono: dos circulos solapados; segun el modo se resalta la parte que se procesa
-    static void drawIcon (juce::Graphics& g, juce::Rectangle<float> r, int id, juce::Colour col)
-    {
-        const float d = r.getHeight() * 0.72f, off = r.getWidth() * 0.22f;
-        const float cy = r.getCentreY() - d * 0.5f;
-        const juce::Rectangle<float> a (r.getCentreX() - off - d * 0.5f + off * 0.0f, cy, d, d), b (r.getCentreX() + off - d * 0.5f, cy, d, d);
-        const auto dim = col.withAlpha (0.45f);
-        juce::Path pa, pb; pa.addEllipse (a); pb.addEllipse (b);
-        const float th = juce::jmax (1.f, r.getHeight() * 0.09f);
-        if (id == 2 || id == 3)   // Mid: la zona comun rellena; Side: las zonas de los lados rellenas
-        {
-            juce::Path both; both.addEllipse (a); both.addEllipse (b);
-            if (id == 3) { g.setColour (col.withAlpha (0.55f)); g.fillPath (both, juce::AffineTransform()); }   // (relleno par/impar: abajo se recorta la zona comun)
-            else         { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (pa); juce::Path lens = pb; g.setColour (col.withAlpha (0.65f)); g.fillPath (lens); }
-            if (id == 3) { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (pa); g.setColour (juce::Colour (0xff10040b)); g.fillPath (pb); g.setColour (col.withAlpha (0.9f)); g.strokePath (pb, juce::PathStrokeType (th)); }
-        }
-        g.setColour (id == 4 || id == 1 || id == 2 || id == 3 ? col : dim); g.strokePath (pa, juce::PathStrokeType (th));
-        g.setColour (id == 5 || id == 1 || id == 2 || id == 3 ? col : dim); g.strokePath (pb, juce::PathStrokeType (th));
-    }
-    void paint (juce::Graphics& g) override
-    {
+    bool cycle = false;
+    void paintOverChildren (juce::Graphics& g) override
+    {   // tapa lo que dibuja el ComboBox (texto y flecha) y pinta solo el texto corto centrado
         const auto r = getLocalBounds().toFloat().reduced (0.5f);
         const auto pink = juce::Colour (0xffff3fb0);
-        g.setColour (juce::Colour (0xff10040b).withAlpha (0.85f)); g.fillRoundedRectangle (r, 5.f);
-        g.setColour (pink.withAlpha (isMouseOver() ? 0.95f : 0.6f)); g.drawRoundedRectangle (r, 5.f, 1.f);
-        const int id = juce::jlimit (1, 5, getSelectedId() > 0 ? getSelectedId() : 1);
-        const float h = r.getHeight();
-        drawIcon (g, { r.getX() + 6.f, r.getY(), h * 1.25f, h }, id, juce::Colours::white);
-        const float dx = r.getX() + 6.f + h * 1.25f + 4.f;
-        g.setColour (dotColour (id)); g.fillEllipse (dx, r.getCentreY() - h * 0.11f, h * 0.22f, h * 0.22f);
-        g.setColour (juce::Colours::white); g.setFont (juce::Font (juce::FontOptions (h * 0.52f, juce::Font::bold)));
-        g.drawText (nameOf (id), juce::Rectangle<float> (dx + h * 0.22f + 5.f, r.getY(), r.getRight() - dx - h * 0.22f - 8.f, h), juce::Justification::centredLeft);
+        g.setColour (juce::Colour (0xff10040b)); g.fillRoundedRectangle (r, 4.f);
+        g.setColour (pink.withAlpha (isMouseOver() ? 0.95f : 0.6f)); g.drawRoundedRectangle (r, 4.f, 1.f);
+        g.setColour (juce::Colours::white); g.setFont (juce::Font (juce::FontOptions (r.getHeight() * 0.52f, juce::Font::bold)));
+        g.drawFittedText (getText(), getLocalBounds().reduced (2, 0), juce::Justification::centred, 1, 0.8f);
     }
     void showPopup() override
     {
-        juce::PopupMenu m;
-        m.setLookAndFeel (&getLookAndFeel());
-        const int h = getHeight();
-        for (int id : { 4, 5, 1, 2, 3 })
-        {
-            juce::Image img (juce::Image::ARGB, h * 2 + 8, h, true);
-            { juce::Graphics g (img); drawIcon (g, { 0.f, 0.f, (float) h * 1.25f, (float) h }, id, juce::Colours::white);
-              g.setColour (dotColour (id)); g.fillEllipse ((float) h * 1.25f + 4.f, (float) h * 0.5f - (float) h * 0.11f, (float) h * 0.22f, (float) h * 0.22f); }
-            juce::PopupMenu::Item it (nameOf (id));
-            it.itemID = id; it.isTicked = (getSelectedId() == id);
-            it.image = std::make_unique<juce::DrawableImage> (img);
-            m.addItem (it);
-        }
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()).withPreferredPopupDirection (juce::PopupMenu::Options::PopupDirection::upwards),
-                         [safe = juce::Component::SafePointer<ChannelBox> (this)] (int r) { if (r > 0 && safe != nullptr) safe->setSelectedId (r, juce::sendNotificationSync); });
+        if (cycle && getNumItems() == 2) { setSelectedId (getSelectedId() == 1 ? 2 : 1, juce::sendNotificationSync); repaint(); }
+        else juce::ComboBox::showPopup();
     }
 };
 
@@ -251,12 +208,12 @@ private:
     // banda seleccionada
     int selected = 0;
     std::array<juce::TextButton, titq::kNumBands> bandButtons;
-    juce::ComboBox typeBox, scSrcBox, dirBox, spDirBox, spSrcBox;
-    ChannelBox chBox;
+    juce::ComboBox typeBox, chBox;
+    CompactBox scSrcBox, dirBox, spDirBox, spSrcBox;
     juce::TextButton undoBtn { "Undo" }, redoBtn { "Redo" }, abBtn { "A" }, abCopyBtn { "A>B" };
     juce::ToggleButton agBtn { "Auto Gain" };
     std::unique_ptr<ButtonAtt> agAtt;
-    juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free SC detect" }, spFreeBtn { "SP Free SC" }, spTiltBtn { "Tilt" };
+    juce::ToggleButton onBtn { "On" }, soloBtn { "Solo" }, dynBtn { "Dynamic" }, spBtn { "SP" }, freeBtn { "Free" }, spFreeBtn { "Free" }, spTiltBtn { "Tilt" };
     juce::TextButton deleteBtn { "Delete" };
     juce::TextButton typeBtn, prevBtn { "<" }, nextBtn { ">" };   // barra de la banda: forma (menu de curvas), banda anterior/siguiente
     juce::ComboBox slopeBox;                                      // pendiente como menu (6, 12, 18... dB/oct), sin ruleta, como en Pro-Q
