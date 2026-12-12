@@ -1289,7 +1289,7 @@ juce::String TitQEditor::shortCaption (int i) const
         case kThr:   case kSpThr:    return tr ("U", "T");
         case kRatio: case kSpRatio:  return "Rt";
         case kAttack: case kSpAtt:   return "A";
-        case kRelease: case kSpRel:  return tr ("L", "R");
+        case kRelease: case kSpRel:  return "R";
         case kKnee:  case kSpKnee:   return "K";
         case kSpDens:                return "D";
         case kScFreq: case kSpScFreq: return "F";
