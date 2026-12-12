@@ -1794,7 +1794,11 @@ void TitQEditor::timerCallback()
 
     {   // curvas de las bandas: se rediseñan y se evaluan solo cuando cambia algo (antes se hacia en cada fotograma para las 32)
         const auto disp = displayArea();
-        const int steps = juce::jmax (2, (int) (disp.getWidth() / 3));
+        // con una Q alta (picos estrechos) la rejilla de 1 muestra cada 3 px se salta la punta y el filo sale torcido / parpadea: se evalua a 1 muestra por pixel
+        bool narrowPeak = false;
+        for (int b = 0; b < kNumBands && ! narrowPeak; ++b)
+            if (isBandUsed (b) && proc.apvts.getRawParameterValue (pid (b, "q"))->load() > 6.f) narrowPeak = true;
+        const int steps = juce::jmax (2, (int) (disp.getWidth() / (narrowPeak ? 1.0f : 3.0f)));
         const bool grid = steps != cacheSteps || viewFs != cacheFs || fMinView() != cacheFMin || fMaxView() != cacheFMax || disp.getWidth() != cacheW;
         if (grid)
         {
