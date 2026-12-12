@@ -1280,7 +1280,7 @@ int TitQEditor::popupBand() const
     return -1;
 }
 
-// rotulo corto de los mandos de las secciones Dynamic / SP (la inicial; Rango/Ratio/Rodilla llevan dos letras para no confundirse); el nombre completo sale en el tooltip
+// rotulo corto de los mandos de las secciones Dynamic / SP (la inicial; Rango/Ratio llevan dos letras para no confundirse); el nombre completo sale en el tooltip
 juce::String TitQEditor::shortCaption (int i) const
 {
     switch (i)
@@ -1290,7 +1290,7 @@ juce::String TitQEditor::shortCaption (int i) const
         case kRatio: case kSpRatio:  return "Rt";
         case kAttack: case kSpAtt:   return "A";
         case kRelease: case kSpRel:  return tr ("L", "R");
-        case kKnee:  case kSpKnee:   return tr ("Rd", "K");
+        case kKnee:  case kSpKnee:   return "K";
         case kSpDens:                return "D";
         case kScFreq: case kSpScFreq: return "F";
         case kScQ:   case kSpScQ:    return "Q";
