@@ -2865,7 +2865,7 @@ void TitQEditor::paint (juce::Graphics& g)
             for (size_t i = 0; i < xs.size(); ++i)
             {
                 fill.lineTo (xs[i], ys[i]);
-                const bool off = std::abs (ys[i] - y0) > 0.7f * (float) scale || (i > 0 && std::abs (ys[i - 1] - y0) > 0.7f * (float) scale);
+                const bool off = std::abs (ys[i] - y0) > 2.0f * (float) scale || (i > 0 && std::abs (ys[i - 1] - y0) > 2.0f * (float) scale);   // la raya del borde solo donde la curva se separa de verdad del 0 (las colas largas de BOOBTEC High no dibujan una linea suelta)
                 if (! off) { pen = false; continue; }
                 if (! pen) { edge.startNewSubPath (xs[i > 0 ? i - 1 : i], ys[i > 0 ? i - 1 : i]); pen = true; }
                 edge.lineTo (xs[i], ys[i]);
@@ -2917,7 +2917,7 @@ void TitQEditor::paint (juce::Graphics& g)
             y1s.push_back (dbToY ((float) (base + sb.depthDb * spWeightAt (b, i, sb, f))));
         }
         bool inEdge = false;   // el borde azul solo se dibuja donde la sombra se separa de la curva de la banda (fuera de la Q no hay linea)
-        const float minGap = 0.8f * s;
+        const float minGap = 1.6f * s;
         for (size_t i = 0; i < xs.size(); ++i)
         {
             if (i == 0) sh.startNewSubPath (xs[i], y0s[i]); else sh.lineTo (xs[i], y0s[i]);
