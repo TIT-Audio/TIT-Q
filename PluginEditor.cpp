@@ -1366,7 +1366,7 @@ void TitQEditor::layoutPanel()
                  || type == Notch || type == BandPass || type == AllPass || boobHigh;
     k1[kSlope] = boobHigh;
     k1[kBoost] = k1[kAtten] = boob;
-    k2[kRange] = dynOn && ! boob;
+    k2[kRange] = dynOn;
     for (int i : { kThr, kRatio, kAttack, kRelease, kKnee }) k2[i] = dynOn;
     k2[kScFreq] = k2[kScQ] = freeOn;
     for (int i : { kSpThr, kSpDepth, kSpRatio, kSpKnee, kSpAtt, kSpRel, kSpDens }) k3[i] = spOn;

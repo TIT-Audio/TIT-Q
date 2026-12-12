@@ -197,7 +197,12 @@ inline double applyDynamics (const BandSettings& s, bool dynOn, double rangeDb, 
 {
     out = s;
     if (! dynOn) return 1.0;
-    if (isBoobtec (s.type)) return amount;
+    if (isBoobtec (s.type))
+    {   // BOOBTEC: en reposo la curva queda tal cual (boost/atten); con la dinamica el Range sube o baja el pico de la curva (en dB) multiplicando sus mandos
+        const double peak = std::abs (s.type == BOOBTEC ? (double) s.boost * kBoobtecDbPerStep - (double) s.atten * kBoobtecAttDbPerStep
+                                                        : (double) s.boost * kBoobHighDbPerStep - (double) s.atten * kBoobHighAttDbPerStep);
+        return peak > 0.1 ? std::max (0.0, 1.0 + rangeDb * amount / peak) : 1.0;
+    }
     out.gain = s.gain + (float) (rangeDb * amount);
     return 1.0;
 }

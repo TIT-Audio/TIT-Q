@@ -210,8 +210,7 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
                     gr = (1.0 - 1.0 / ratio) * over;
 
                 // la banda llega a su Range completo cuando la reducción alcanza |Range| dB
-                const double span = isBoobtec (s.type) ? std::max (s.boost, s.atten) * kBoobtecDbPerStep
-                                                       : std::abs (rangeDb);
+                const double span = std::abs (rangeDb);
                 target = span > 0.01 ? juce::jlimit (0.0, 1.0, gr / span) : 0.0;
 
             }
@@ -221,7 +220,7 @@ void TitQProcessor::updateBands (const float* intL, const float* intR, const flo
             if (autoRel)
             {
                 // release automatico igual que en TIT MB: dos etapas; rapido tras golpes cortos (80 ms + 15 ms) y lento (900 ms + 180 ms) cuando la accion se mantiene
-                const double spanDb = isBoobtec (s.type) ? std::max (s.boost, s.atten) * kBoobtecDbPerStep : std::abs (rangeDb);
+                const double spanDb = std::abs (rangeDb);
                 const double sus = (double) rt.slowAmt;
                 const double r1 = 0.080 + (0.900 - 0.080) * sus, r2 = 0.015 + (0.180 - 0.015) * sus;
                 const double c1 = target > (double) rt.g1 ? std::exp (-chunkSec / aT) : std::exp (-chunkSec / r1);
