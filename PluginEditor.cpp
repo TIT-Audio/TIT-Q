@@ -2733,8 +2733,6 @@ void TitQEditor::paint (juce::Graphics& g)
             g.setColour (juce::Colours::black.withAlpha (0.65f)); g.fillEllipse (xe - 6.f * s, yc - 6.f * s, 12.f * s, 12.f * s);
             g.setColour (col); g.drawEllipse (xe - 6.f * s, yc - 6.f * s, 12.f * s, 12.f * s, 1.8f * s);
         }
-        g.setColour (juce::Colours::white.withAlpha (0.85f)); g.setFont (juce::Font (juce::FontOptions (9.5f * s, juce::Font::bold)));
-        g.drawText ("SC", juce::Rectangle<float> ((xa + xb) * 0.5f - 12.f * s, yc - 20.f * s, 24.f * s, 12.f * s), juce::Justification::centred);
     }
 
     // curva total EN VIVO + curva "fantasma" con la dinámica en reposo (evaluadas a la frecuencia de muestreo real del filtrado)
