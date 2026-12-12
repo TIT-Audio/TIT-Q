@@ -2258,6 +2258,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
             return;
         }
     }
+    if (holdBand >= 0 && editKnob < 0) { holdBand = -1; repaint (displayArea().toNearestInt().expanded (4)); }   // un clic fuera del indicador (p. ej. en la curva) lo quita
     dragRangeBand = -1; dragSpBand = -1;
     dragBand = -1;
     dragSc = false;
