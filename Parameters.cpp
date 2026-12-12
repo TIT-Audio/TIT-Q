@@ -97,7 +97,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         layout.add (makeFloat (pid (b, "spknee"),  n + "SP Knee",      0.f,  30.f,   6.f,  0.f,  "dB", 3, 0.1f));
         layout.add (makeFloat (pid (b, "spatt"),   n + "SP Attack",    1.f,  500.f,  20.f, 50.f, "ms", 2, 0.f));
         layout.add (makeFloat (pid (b, "sprel"),   n + "SP Release",   10.f, 3000.f, 200.f, 300.f, "ms", 2, 0.f));
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "spautothr"), 1 }, n + "SP Auto Threshold", true));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "spautothr"), 1 }, n + "SP Auto Threshold", false));
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { pid (b, "spautorel"), 1 }, n + "SP Auto Release", false));
         layout.add (makeFloat (pid (b, "spdens"),  n + "SP Density",   0.f,  100.f,  50.f, 0.f,  "%", 3, 1.f));
         layout.add (makeFloat (pid (b, "splo"),    n + "SP From",      20.f, 21000.f, 20.f, 1000.f, "Hz", 2, 0.f));
