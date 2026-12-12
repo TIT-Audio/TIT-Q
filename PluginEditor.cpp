@@ -2761,7 +2761,17 @@ void TitQEditor::paint (juce::Graphics& g)
             xs.push_back (x); y0s.push_back (dbToY ((float) base));
             y1s.push_back (dbToY ((float) (base + sb.depthDb * titq::SpectralEngine::zoneWeight (sb, f))));
         }
-        for (size_t i = 0; i < xs.size(); ++i) { if (i == 0) { sh.startNewSubPath (xs[i], y0s[i]); edge.startNewSubPath (xs[i], y1s[i]); } else { sh.lineTo (xs[i], y0s[i]); edge.lineTo (xs[i], y1s[i]); } }
+        bool inEdge = false;   // el borde azul solo se dibuja donde la sombra se separa de la curva de la banda (fuera de la Q no hay linea)
+        const float minGap = 0.8f * s;
+        for (size_t i = 0; i < xs.size(); ++i)
+        {
+            if (i == 0) sh.startNewSubPath (xs[i], y0s[i]); else sh.lineTo (xs[i], y0s[i]);
+            if (std::abs (y1s[i] - y0s[i]) > minGap)
+            {
+                if (! inEdge) { edge.startNewSubPath (xs[i], y1s[i]); inEdge = true; } else edge.lineTo (xs[i], y1s[i]);
+            }
+            else inEdge = false;
+        }
         for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], y1s[i]);
         sh.closeSubPath();
         g.setColour (spColour.withAlpha (juce::jmin (1.f, (b == selected ? 0.30f : 0.20f) * opShadow)));

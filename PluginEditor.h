@@ -8,6 +8,7 @@
 class ChannelBox : public juce::ComboBox
 {
 public:
+    ChannelBox() { setColour (juce::ComboBox::textColourId, juce::Colours::transparentBlack); setColour (juce::ComboBox::arrowColourId, juce::Colours::transparentBlack); }
     static juce::Colour dotColour (int id)
     {   switch (id) { case 4: return juce::Colours::white; case 5: return juce::Colour (0xffff4a4a); case 1: return juce::Colour (0xffffb020);
                       case 2: return juce::Colour (0xff3fd75a); default: return juce::Colour (0xff3aa0ff); } }
