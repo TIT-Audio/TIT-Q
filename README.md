@@ -11,10 +11,11 @@
 - **SP spectral dynamics**: reduces or boosts only the frequencies of a band that cross the threshold (Auto or absolute threshold, range, density, spectral tilt, From/To range, compress or expand, own sidechain and own shadow).
 - Every band is drawn with its own translucent coloured fill (its curve against the 0 dB line); the selected band is brighter. Drag a box over empty space to select several bands (Shift/Ctrl + click adds or removes one, Ctrl+A selects all) and press Delete to remove them all at once. A plain click on empty space still creates a band.
 - **Undo / Redo** (buttons or Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z; history of up to 300 steps while the editor is open), **A/B** with copy to the other slot, and **Auto Gain** (matches the output level to the input level so you compare at equal loudness; off by default, and Settings can make it start on).
-- Copy / paste bands between instances (Ctrl+C / Ctrl+V or the "..." menu; goes through the system clipboard). Settings: minimum and maximum frequency shown in the graph.
+- Copy / paste bands between instances (Ctrl+C / Ctrl+V or the "..." menu; goes through the system clipboard). Settings: minimum and maximum frequency shown in the graph (down to 5 Hz and up to 30 kHz, also at 44.1/48 kHz).
 - Dynamics extras: **lookahead** (0-20 ms; the detectors see the signal before it is processed, latency is reported), a band can take its detector from **another band's dynamic activity** (SC: Band N), and a global **stereo width** control (0-200 %).
 - **Spectrum grab**: Alt + click on the graph creates a bell at the nearest spectrum peak; drag up or down to boost or cut it. **Piano**: an optional keyboard under the graph; click a key to put the active band on that note.
-- Display: dB scale from ±3 to ±30 (fixed or growing while you drag), FFT or RTA analyser; startup scale and analyser are set in Settings.
+- Display: dB scale from ±3 to ±30 (fixed or growing while you drag, with a smooth animation), FFT or RTA analyser (spectrum scaled like TIT METER); startup scale and analyser are set in Settings. The default language is English, with a selector in Settings.
+- **Auto release** (button A) for Dynamic and SP, with the same two-stage behaviour as TIT MB; **Solo** on cut bands lets you hear what is being removed.
 - Stereo, Mid/Side or L/R processing, solo per band, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
 - Clean start: no bands. One click on an empty part of the graph creates a band in the first free slot; double-click switches it on or off. A click at the very low end creates a high-pass; at the high end, a low-pass.
 - Presets (`.titq`, full state of all bands), a default click-action preset and a Settings button (click zones, colours, dB scale, analyser, frequency range, auto gain).
@@ -50,7 +51,7 @@ All trademarks belong to their owners; TIT Q is not affiliated with or endorsed 
 ---
 
 ## Resumen en español
-TIT Q es un ecualizador gratuito de 10 bandas (VST3 y AU) con dinámica por banda, sidechain, bandas de carácter medidas (SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC) y fase **mínima, lineal o mixta**. Se empieza sin bandas: un clic en la gráfica crea una. Licencia AGPLv3.
+TIT Q es un ecualizador gratuito de 32 bandas (VST3 y AU) con dinámica por banda, dinámica espectral (SP), sidechain, bandas de carácter medidas (SL TIT, TIT 250, AP TIT, TIT SKY, BOOBTEC) y fase **mínima, lineal o mixta**. Idioma por defecto: inglés (cambiable en Ajustes). Se empieza sin bandas: un clic en la gráfica crea una. Licencia AGPLv3.
 
 ## Display and dynamics
 
