@@ -1947,7 +1947,7 @@ void TitQEditor::timerCallback()
     else if (dragBand < 0 && dragRangeBand < 0) edgeSince = 0;
     if ((tick % 6) == 0) edgeShrink();
     if ((tick % 60) == 0) reloadColours();   // recoge los cambios de colores hechos en Settings
-    updateEnabledStates();
+    if ((tick & 3) == 0) updateEnabledStates();   // no hace falta recolocar todo el panel 60 veces por segundo
     if (specTick || curveDirty || isMouseButtonDownAnywhere())
         repaint (displayArea().toNearestInt().expanded (24));
     curveDirty = false;
