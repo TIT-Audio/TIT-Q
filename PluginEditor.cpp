@@ -1810,7 +1810,6 @@ void TitQEditor::timerCallback()
     }
     if (holdBand >= 0 && hoverNode < 0 && editKnob < 0 && juce::Time::getMillisecondCounter() >= holdUntil)
     { holdBand = -1; repaint (displayArea().toNearestInt().expanded (4)); }
-    if (curveDirty) ++curveVer;   // la capa de curvas en cache se rehace solo cuando algo ha cambiado
     if (++histTick >= 6) { histTick = 0; proc.historyPoll(); }
     undoBtn.setEnabled (proc.canUndo()); redoBtn.setEnabled (proc.canRedo());
     { const juce::String t = proc.abSlot() == 0 ? "A" : "B", c = proc.abSlot() == 0 ? "A>B" : "B>A";
@@ -1876,8 +1875,7 @@ void TitQEditor::timerCallback()
     osBox.setEnabled (! linear);
     lpqBox.setEnabled (linear);
 
-    if ((tick & 1) == 0 || cacheSteps < 2)
-    {   // curvas de las bandas: se rediseñan y se evaluan solo cuando cambia algo (a 30 Hz: no hace falta mas) (antes se hacia en cada fotograma para las 32)
+    {   // curvas de las bandas: se evaluan en cada fotograma (60 Hz) pero cada banda solo recalcula si ha cambiado algo (firma por banda) (antes se hacia en cada fotograma para las 32)
         const auto disp = displayArea();
         // con una Q alta (picos estrechos) la rejilla de 1 muestra cada 3 px se salta la punta y el filo sale torcido / parpadea: se evalua a 1 muestra por pixel
         bool narrowPeak = false;
@@ -1943,18 +1941,18 @@ void TitQEditor::timerCallback()
 
     // analizador FFT a 30 Hz con suavizado (sube rápido, baja más despacio)
     ++tick;
-    const bool specTick = (tick % 3) == 0;                       // el espectro se actualiza a 30 Hz (como TIT METER); las curvas y el ratón, a 60 Hz
+    const bool specTick = true;                                  // el espectro y las curvas se actualizan a 60 Hz (cada fotograma)
     if (specTick && meterOn)
     {
         const double sr = proc.currentSampleRate.load();
         if (sr != specFs) { specFs = sr; specPre.prepare (sr); specPost.prepare (sr); specSc.prepare (sr); }
         const bool preOn = proc.specViewMode.load() == 0, scOn = proc.specScOn.load() && proc.extScActive.load();
-        specPre.feed (proc.analyzerPre);  specPre.update (17.f / 20.f);     // misma caida que TIT METER con Release 1000 ms (17 dB/s); se alimenta siempre (la curva de la banda dinamica usa specPre)
-        specPost.feed (proc.analyzerPost); specPost.update (17.f / 20.f);
+        specPre.feed (proc.analyzerPre);  specPre.update (17.f / 60.f);     // misma caida que TIT METER con Release 1000 ms (17 dB/s); se alimenta siempre (la curva de la banda dinamica usa specPre)
+        specPost.feed (proc.analyzerPost); specPost.update (17.f / 60.f);
         spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); spLineSc.clear(); spFillSc.clear();
         if (preOn) buildSpectrumPaths (specPre, spLinePre, spFillPre);
         buildSpectrumPaths (specPost, spLinePost, spFillPost);
-        if (scOn) { specSc.feed (proc.analyzerSc); specSc.update (17.f / 20.f); buildSpectrumPaths (specSc, spLineSc, spFillSc); }
+        if (scOn) { specSc.feed (proc.analyzerSc); specSc.update (17.f / 60.f); buildSpectrumPaths (specSc, spLineSc, spFillSc); }
     }
 
     if (! meterOn && specTick && ! spLinePost.isEmpty()) { spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); spLineSc.clear(); spFillSc.clear(); }
@@ -1964,6 +1962,7 @@ void TitQEditor::timerCallback()
     if ((tick % 6) == 0) edgeShrink();
     if ((tick % 60) == 0) { reloadColours(); ++colVer; }   // recoge los cambios de colores hechos en Settings
     if ((tick & 3) == 0) updateEnabledStates();   // no hace falta recolocar todo el panel 60 veces por segundo
+    if (curveDirty) ++curveVer;   // la capa de curvas en cache se rehace en ESTE fotograma (antes se levantaba la marca en el siguiente y se borraba antes de usarla: la curva iba con retraso)
     if (specTick || curveDirty || isMouseButtonDownAnywhere())
         repaint (displayArea().toNearestInt().expanded (24));
     curveDirty = false;
