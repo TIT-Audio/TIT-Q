@@ -438,7 +438,17 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         analyzerSc.push (sc.getReadPointer (0), sc.getNumChannels() > 1 ? sc.getReadPointer (1) : sc.getReadPointer (0), total);
     {   // lookahead: si cambia, se vacía el retardo y se avisa del cambio de latencia
         const int laNew = juce::jlimit (0, kLaRing - 16, juce::roundToInt (laParam->load() * 0.001 * currentSampleRate.load()));
-        if (laNew != laCur) { laCur = laNew; for (auto& r : laRing) r.fill (0.f); laLatency.store (laNew); triggerAsyncUpdate(); }
+        if (laNew != laCur)
+        {   // el retardo sigue al mando al instante SIN vaciar el anillo (antes se vaciaba en cada paso y la musica se cortaba)
+            if (laCur == 0) for (auto& r : laRing) r.fill (0.f);   // solo al encender (el anillo no se escribia mientras estaba apagado)
+            laCur = laNew; laLatency.store (laNew);
+            laQuiet = 0; laReportPending = true;
+        }
+        if (laReportPending)
+        {   // y el host solo se entera cuando el valor lleva ~0,4 s quieto (avisar en cada paso de la ruleta hace que reinicie el audio)
+            laQuiet += total;
+            if (laQuiet >= (int) (0.4 * currentSampleRate.load())) { laReportPending = false; triggerAsyncUpdate(); }
+        }
     }
     {   // energía media de la entrada (para el autogain)
         double s = 0.0;
