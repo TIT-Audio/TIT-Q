@@ -61,6 +61,7 @@ public:
         label (lblMeter,   tr ("Medidor con el que arranca", "Meter at startup"));
         label (lblAnView,  tr ("Señales del analizador", "Analyzer signals"));
         label (lblAnSc,    tr ("Ver el sidechain externo", "Show the external sidechain"));
+        label (lblGpu,     tr ("Dibujo con la tarjeta gráfica (al abrir de nuevo)", "Draw with the graphics card (applies on reopen)"));
         label (lblStartDb, tr ("Escala de dB al arrancar", "dB scale at startup"));
         label (lblGrow,    tr ("Escala de dB al arrastrar una banda", "dB scale when dragging a band"));
         label (lblHzMin,   tr ("Frecuencia mínima de la gráfica (Hz)", "Graph minimum frequency (Hz)"));
@@ -151,7 +152,10 @@ public:
         anScBox.addItem (tr ("No (por defecto)", "No (default)"), 1); anScBox.addItem (tr ("Sí: ver las colisiones con la entrada de sidechain", "Yes: see collisions with the sidechain input"), 2);
         anScBox.setSelectedId (TitQProcessor::settingInt ("specSc", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         anScBox.onChange = [this] { const int v = anScBox.getSelectedId() - 1; proc.specScOn.store (v == 1); TitQProcessor::setSettingInt ("specSc", v); };
-        for (auto* c : { &meterBox, &startDbBox, &growBox, &anViewBox, &anScBox }) addAndMakeVisible (*c);
+        gpuBox.addItem (tr ("Sí (por defecto)", "Yes (default)"), 1); gpuBox.addItem (tr ("No (solo procesador)", "No (CPU only)"), 2);
+        gpuBox.setSelectedId (TitQProcessor::settingInt ("gpu", 1) == 1 ? 1 : 2, juce::dontSendNotification);
+        gpuBox.onChange = [this] { TitQProcessor::setSettingInt ("gpu", gpuBox.getSelectedId() == 1 ? 1 : 0); };
+        for (auto* c : { &meterBox, &startDbBox, &growBox, &anViewBox, &anScBox, &gpuBox }) addAndMakeVisible (*c);
         // ---- colores de las sombras dinámicas (como TIT MB) ----
         label (lblColMode, tr ("Color de la sombra de cada banda", "Colour of each band's shadow"));
         label (lblColors,  tr ("Color de cada banda", "Colour of each band"));
@@ -398,6 +402,7 @@ private:
             row (lblMeter,   meterBox);
             row (lblAnView,  anViewBox);
             row (lblAnSc,    anScBox);
+            row (lblGpu,     gpuBox);
             row (lblPopupMs, popupMsSl);
             row (lblHzMin,   hzMinBox);
             row (lblHzMax,   hzMaxBox);
@@ -518,8 +523,8 @@ private:
     std::vector<std::pair<int, juce::String>> heads;
     juce::Array<juce::File> files;
 
-    juce::ComboBox anViewBox, anScBox;
-    juce::Label lblAnView, lblAnSc;
+    juce::ComboBox anViewBox, anScBox, gpuBox;
+    juce::Label lblAnView, lblAnSc, lblGpu;
     juce::ComboBox presetBox, newTypeBox, bandBox, meterBox, startDbBox, growBox, colModeBox, agBox, langBox, hzMinBox, hzMaxBox;
     juce::TextButton colBtn[titq::kNumBands], rngBtn[6];
     juce::TextEditor rngFrom[6], rngTo[6];
@@ -921,12 +926,21 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     setResizeLimits (880, 300, 1760, 1500);
     getConstrainer()->setFixedAspectRatio (1100.0 / 614.0);
     setSize (1320, 737);
+    // cada mando, caja y boton se guarda como imagen: al repintar la grafica (espectro y curvas) los que quedan debajo se copian ya dibujados en vez de volver a dibujarse (texto, aros, sombras) en cada fotograma
+    for (auto* c : getChildren()) c->setBufferedToImage (true);
+    if (TitQProcessor::settingInt ("gpu", 1) == 1)
+    {   // dibujo con la tarjeta grafica (OpenGL): la grafica y los mandos se componen en la GPU en vez de dibujarse en el procesador
+        glContext.setComponentPaintingEnabled (true);
+        glContext.setContinuousRepainting (false);
+        glContext.attachTo (*this);
+    }
     startTimerHz (60);
 }
 
 TitQEditor::~TitQEditor()
 {
     stopTimer();
+    glContext.detach();
     setLookAndFeel (nullptr);
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_opengl/juce_opengl.h>
 #include "PluginProcessor.h"
 
 // Caja compacta de las secciones Dynamic / SP: sin flecha, texto centrado y corto. Con 2 opciones, un clic alterna entre ellas (no abre lista)
@@ -295,6 +296,7 @@ private:
     bool curveAtX (float x, float& yOut) const;                                    // y de la curva total en una x de la grafica
     bool curveHover (juce::Point<float> p, juce::Point<float>& snapped) const;     // el puntero esta cerca de la curva (se ve el circulito)
     bool hoverOn = false; juce::Point<float> hoverPt; int hoverNode = -1;
+    juce::OpenGLContext glContext;   // dibujo con la tarjeta grafica (se puede apagar en Ajustes)
     juce::Image bgCache, curveLayer;   // curveLayer: curvas ya dibujadas (se rehace solo si cambian)
     unsigned layerVer = 0, curveVer = 1, layerMulti = 0, colVer = 0, layerCol = 0; float layerRange = -1.f; int layerSel = -1, layerDrag = -2, layerX = 0, layerY = 0; double layerScale = 0.0;
     float cacheRangeDb = -1.f; double cacheViewMin = 0.0, cacheViewMax = 0.0; int cacheLang = -1;
