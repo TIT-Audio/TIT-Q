@@ -1082,6 +1082,19 @@ void TitQEditor::openSettings()
     auto* top = getTopLevelComponent();
     const int avail = juce::jmax (260, (top != nullptr ? top->getHeight() : getHeight()) - 90);
     auto host = std::make_unique<SettingsHost> (proc, juce::jmin (700, avail));
+    if (TitQProcessor::settingInt ("gpu", 1) == 1)
+    {   // con el dibujo por tarjeta grafica el globo (CallOutBox) dentro de la ventana no llegaba a mostrarse: los Ajustes se abren en su propia ventana nativa, fuera del contexto OpenGL
+        juce::DialogWindow::LaunchOptions o;
+        o.content.setOwned (host.release());
+        o.dialogTitle = tr ("TIT Q - Ajustes", "TIT Q - Settings");
+        o.dialogBackgroundColour = juce::Colour (0xff10040b);
+        o.componentToCentreAround = this;
+        o.escapeKeyTriggersCloseButton = true;
+        o.useNativeTitleBar = true;
+        o.resizable = false;
+        o.launchAsync();
+        return;
+    }
     juce::CallOutBox::launchAsynchronously (std::move (host), (top != nullptr ? top : this)->getLocalArea (this, settingsBtn.getBounds()), top != nullptr ? top : this);
 }
 
