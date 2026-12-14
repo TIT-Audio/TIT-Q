@@ -57,7 +57,7 @@ public:
         label (lblType,   tr ("Tipo de una banda nueva", "Type of a new band"));
         label (lblSlope,  tr ("Pendiente de una banda nueva (dB/oct)", "Slope of a new band (dB/oct)"));
         label (lblBand,   tr ("El doble clic sobre una banda hace", "Double-click on a band does"));
-        label (lblWheel,  tr ("Velocidad de la rueda del raton (Q)", "Mouse wheel speed (Q)"));
+        label (lblWheel,  tr ("Sensibilidad de la rueda del raton (Q, pendiente de los cortes, sidechain...)", "Mouse wheel sensitivity (Q, cut slope, sidechain...)"));
         label (lblMeter,   tr ("Medidor con el que arranca", "Meter at startup"));
         label (lblAnView,  tr ("Señales del analizador", "Analyzer signals"));
         label (lblAnSc,    tr ("Ver el sidechain externo", "Show the external sidechain"));
@@ -169,8 +169,8 @@ public:
         spModeBox.setSelectedId (TitQProcessor::settingInt ("spcolmode", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         spModeBox.onChange = [this] { TitQProcessor::setSettingInt ("spcolmode", spModeBox.getSelectedId() - 1); };
         addAndMakeVisible (spModeBox);
-        label (lblAnPost, tr ("Color del espectro (despues de comprimir)", "Spectrum colour (after compression)"));
-        label (lblAnPre,  tr ("Color del espectro (antes de comprimir)", "Spectrum colour (before compression)"));
+        label (lblAnPost, tr ("Color del espectro (despues de ecualizar)", "Spectrum colour (after EQ)"));
+        label (lblAnPre,  tr ("Color del espectro (antes de ecualizar)", "Spectrum colour (before EQ)"));
         label (lblAnScC,  tr ("Color del espectro del sidechain externo", "External sidechain spectrum colour"));
         {   struct D { juce::TextButton* b; const char* key; juce::uint32 def; };
             for (auto d : { D { &anPostBtn, "anapost", 0xffff5fb0u }, D { &anPreBtn, "anapre", 0xffffffffu }, D { &anScBtn, "anasc", 0xff4fc3ffu } })
@@ -257,7 +257,7 @@ public:
         animPanelTgl.setToggleState (TitQProcessor::settingInt ("animPanel", 1) == 1, juce::dontSendNotification);
         animPanelTgl.onClick = [this] { TitQProcessor::setSettingInt ("animPanel", animPanelTgl.getToggleState() ? 1 : 0); };
         addAndMakeVisible (animPanelTgl);
-        wheelOn.setButtonText (tr ("La rueda del raton sobre una banda cambia su Q", "Mouse wheel over a band changes its Q"));
+        wheelOn.setButtonText (tr ("La rueda del raton sobre una banda cambia su Q (o la pendiente en Low Cut / High Cut)", "Mouse wheel over a band changes its Q (or the slope on Low Cut / High Cut)"));
         addAndMakeVisible (wheelOn);
         gainClick.setButtonText (tr ("La banda nueva toma la ganancia donde hago clic", "New band gets the gain where I click"));
         addAndMakeVisible (gainClick);
@@ -2721,7 +2721,7 @@ void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
         if (sb.strip.contains (e.position))
         {
             const float q = proc.apvts.getRawParameterValue (sb.q)->load();
-            setParam (sb.q, q * std::exp (w.deltaY * 1.5f));
+            setParam (sb.q, q * std::exp (w.deltaY * 1.5f * (float) proc.clickConfig.wheelQSpeed));
             return;
         }
 
@@ -2732,7 +2732,7 @@ void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
         if (tb >= 0 && isBandOn (tb) && isBoobtec ((int) std::lround (proc.apvts.getRawParameterValue (pid (tb, "type"))->load())))
         {
             const float a = proc.apvts.getRawParameterValue (pid (tb, "atten"))->load();
-            const float na = juce::jlimit (0.f, 10.f, std::round ((a + w.deltaY * 6.f) * 20.f) / 20.f);   // pasos de 0,05
+            const float na = juce::jlimit (0.f, 10.f, std::round ((a + w.deltaY * 6.f * (float) proc.clickConfig.wheelQSpeed) * 20.f) / 20.f);   // pasos de 0,05
             if (tb != selected) selectBand (tb);
             if (na != a) setParamGesture (pid (tb, "atten"), na);
             return;
@@ -2745,6 +2745,19 @@ void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
     const int hit = findNode (e.position);
     if (hit < 0 || ! isBandOn (hit)) return;
     const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (hit, "type"))->load());
+    if (type == LowCut || type == HighCut)
+    {   // Low Cut / High Cut: la rueda cambia la pendiente (slope) un paso por cada muesca (hacia arriba = mas pendiente)
+        { const float dy = w.deltaY * (float) cfg.wheelQSpeed; slopeWheelAcc += dy; if ((slopeWheelAcc > 0.f) != (dy > 0.f)) slopeWheelAcc = dy; }
+        if (std::abs (slopeWheelAcc) < 0.05f) return;
+        const int dir = slopeWheelAcc > 0.f ? 1 : -1; slopeWheelAcc = 0.f;
+        const auto sv = slopeChoicesFor (type);
+        const float cur = proc.apvts.getRawParameterValue (pid (hit, "slope"))->load();
+        int idx = 0; for (size_t i = 1; i < sv.size(); ++i) if (std::abs (sv[i] - cur) < std::abs (sv[(size_t) idx] - cur)) idx = (int) i;
+        const int ni = juce::jlimit (0, (int) sv.size() - 1, idx + dir);
+        if (hit != selected) selectBand (hit);
+        if (ni != idx) setParamGesture (pid (hit, "slope"), sv[(size_t) ni]);
+        return;
+    }
     if (! (type == Bell || type == LowShelf || type == HighShelf || type == TiltShelf || type == SLTIT || type == Notch || type == BandPass || type == AllPass)) return;
 
     auto* p = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter (pid (hit, "q")));
