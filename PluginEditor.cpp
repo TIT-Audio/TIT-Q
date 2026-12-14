@@ -169,6 +169,15 @@ public:
         spModeBox.setSelectedId (TitQProcessor::settingInt ("spcolmode", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         spModeBox.onChange = [this] { TitQProcessor::setSettingInt ("spcolmode", spModeBox.getSelectedId() - 1); };
         addAndMakeVisible (spModeBox);
+        label (lblAnPost, tr ("Color del espectro (despues de comprimir)", "Spectrum colour (after compression)"));
+        label (lblAnPre,  tr ("Color del espectro (antes de comprimir)", "Spectrum colour (before compression)"));
+        label (lblAnScC,  tr ("Color del espectro del sidechain externo", "External sidechain spectrum colour"));
+        {   struct D { juce::TextButton* b; const char* key; juce::uint32 def; };
+            for (auto d : { D { &anPostBtn, "anapost", 0xffff5fb0u }, D { &anPreBtn, "anapre", 0xffffffffu }, D { &anScBtn, "anasc", 0xff4fc3ffu } })
+            {   const auto sc = TitQProcessor::settingStr (d.key, "");
+                d.b->setColour (juce::TextButton::buttonColourId, sc.isNotEmpty() ? juce::Colour::fromString (sc) : juce::Colour (d.def));
+                d.b->setButtonText (tr ("Elegir", "Pick")); d.b->setColour (juce::TextButton::textColourOffId, juce::Colours::black);
+                addAndMakeVisible (*d.b); } }
         label (lblSpCol, tr ("Color fijo del SP", "Fixed SP colour"));
         {   const auto sc = TitQProcessor::settingStr ("spcol", "");
             spColBtn.setColour (juce::TextButton::buttonColourId, sc.isNotEmpty() ? juce::Colour::fromString (sc) : juce::Colours::white);
@@ -196,6 +205,9 @@ public:
                 std::function<void (juce::Colour)> cb; };
             juce::CallOutBox::launchAsynchronously (std::make_unique<Sel> (btn.findColour (juce::TextButton::buttonColourId), [&btn, save] (juce::Colour c) { btn.setColour (juce::TextButton::buttonColourId, c); btn.repaint(); save (c); }), btn.getScreenBounds(), nullptr);
         };
+        anPostBtn.onClick = [this, pickColour] { pickColour (anPostBtn, [] (juce::Colour c) { TitQProcessor::setSettingStr ("anapost", c.toString()); }); };
+        anPreBtn.onClick  = [this, pickColour] { pickColour (anPreBtn,  [] (juce::Colour c) { TitQProcessor::setSettingStr ("anapre",  c.toString()); }); };
+        anScBtn.onClick   = [this, pickColour] { pickColour (anScBtn,   [] (juce::Colour c) { TitQProcessor::setSettingStr ("anasc",   c.toString()); }); };
         spColBtn.onClick = [this, pickColour] { pickColour (spColBtn, [] (juce::Colour c) { TitQProcessor::setSettingStr ("spcol", c.toString()); }); };
         dyColBtn.onClick = [this, pickColour] { pickColour (dyColBtn, [] (juce::Colour c) { TitQProcessor::setSettingStr ("dycol", c.toString()); }); };
         for (int i = 0; i < titq::kNumBands; ++i)
@@ -402,6 +414,9 @@ private:
             row (lblMeter,   meterBox);
             row (lblAnView,  anViewBox);
             row (lblAnSc,    anScBox);
+            row (lblAnPost,  anPostBtn);
+            row (lblAnPre,   anPreBtn);
+            row (lblAnScC,   anScBtn);
             row (lblGpu,     gpuBox);
             row (lblPopupMs, popupMsSl);
             row (lblHzMin,   hzMinBox);
@@ -530,7 +545,8 @@ private:
     juce::TextEditor rngFrom[6], rngTo[6];
     juce::Label lblColMode, lblColors, lblRanges, lblSpCol, lblSpMode, lblDyMode, lblDyCol;
     juce::ComboBox spModeBox, dyModeBox;
-    juce::TextButton spColBtn, dyColBtn;
+    juce::TextButton spColBtn, dyColBtn, anPostBtn, anPreBtn, anScBtn;
+    juce::Label lblAnPost, lblAnPre, lblAnScC;
     juce::TextButton defaultBtn, saveBtn, deleteBtn, folderBtn;
     juce::TextEditor nameEd;
     juce::Slider popupMsSl, defRangeSl, defSpRangeSl, newSlope, wheelSpeed, opPanel, opFill, opShadow, opNode, growMsSl, animMsSl;
@@ -1589,6 +1605,12 @@ float TitQEditor::fMaxView() const
 }
 void TitQEditor::reloadColours()
 {
+    {   // colores del analizador: despues de comprimir / antes de comprimir / sidechain externo
+        const auto p = TitQProcessor::settingStr ("anapost", ""), q = TitQProcessor::settingStr ("anapre", ""), c = TitQProcessor::settingStr ("anasc", "");
+        anaPostFill = p.isNotEmpty() ? juce::Colour::fromString (p) : kPink;  anaPostLine = p.isNotEmpty() ? juce::Colour::fromString (p) : kPink2;
+        anaPreC = q.isNotEmpty() ? juce::Colour::fromString (q) : juce::Colours::white;
+        anaScC  = c.isNotEmpty() ? juce::Colour::fromString (c) : juce::Colour (0xff4fc3ff);
+    }
     shrinkOn = TitQProcessor::settingInt ("dbShrink", 1) == 1;
     animMs   = juce::jlimit (20, 3000, TitQProcessor::settingInt ("dbAnimMs", 400));
     growMs   = juce::jlimit (100, 5000, TitQProcessor::settingInt ("dbGrowMs", 600));
@@ -2845,19 +2867,19 @@ void TitQEditor::paint (juce::Graphics& g)
     {
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (disp.toNearestInt());
-        g.setColour (juce::Colours::white.withAlpha (0.06f));
+        g.setColour (anaPreC.withAlpha (0.06f));
         g.fillPath (spFillPre);
-        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.setColour (anaPreC.withAlpha (0.22f));
         g.strokePath (spLinePre, juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         if (! spLineSc.isEmpty())   // entrada de sidechain externo (azul): para ver donde choca con la senal
         {
-            g.setColour (juce::Colour (0xff4fc3ff).withAlpha (0.10f)); g.fillPath (spFillSc);
-            g.setColour (juce::Colour (0xff4fc3ff).withAlpha (0.65f)); g.strokePath (spLineSc, juce::PathStrokeType (1.1f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour (anaScC.withAlpha (0.10f)); g.fillPath (spFillSc);
+            g.setColour (anaScC.withAlpha (0.65f)); g.strokePath (spLineSc, juce::PathStrokeType (1.1f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
-        g.setColour (kPink.withAlpha (0.16f));
+        g.setColour (anaPostFill.withAlpha (0.16f));
         g.fillPath (spFillPost);
-        g.setColour (kPink2.withAlpha (0.55f));
+        g.setColour (anaPostLine.withAlpha (0.55f));
         g.strokePath (spLinePost, juce::PathStrokeType (1.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
