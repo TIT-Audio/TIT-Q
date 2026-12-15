@@ -1,6 +1,6 @@
 # TIT Q v0.5.0
 
-Free 10-band dynamic equaliser with minimum, linear and mixed phase.
+Free 32-band dynamic equaliser with minimum, linear and mixed phase.
 
 ## Download
 Download the zip for your system from the **Assets** list below:
@@ -12,7 +12,7 @@ Unzip it and copy `TIT Q.vst3` to your VST3 folder (Windows: `C:\Program Files\C
 Unsigned macOS builds: in Terminal run `xattr -cr "TIT Q.vst3"` (or `.component`).
 
 ## What's in it
-- 10 bands with per-band dynamics, sidechain and character bands (SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC).
+- Up to 32 bands with per-band dynamics, sidechain and character bands (SLTIT, TIT 250, AP TIT, TIT SKY, BOOBTEC).
 - Phase: minimum, linear or mixed (minimum below ~500 Hz, linear above).
 - BOOBTEC with a four-position frequency selector (20/30/60/100).
 - High-accuracy engine near Nyquist, sample-by-sample coefficient interpolation.
