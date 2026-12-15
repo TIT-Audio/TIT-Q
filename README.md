@@ -15,6 +15,11 @@
 - Dynamics extras: **lookahead** (0-20 ms; the detectors see the signal before it is processed, latency is reported), a band can take its detector from **another band's dynamic activity** (SC: Band N), and a global **stereo width** control (0-200 %).
 - **Spectrum grab**: Alt + click on the graph creates a bell at the nearest spectrum peak; drag up or down to boost or cut it. **Piano**: an optional keyboard under the graph; click a key to put the active band on that note.
 - Display: dB scale from ±3 to ±30 (fixed or growing while you drag, with a smooth animation), FFT or RTA analyser (spectrum scaled like TIT METER); startup scale and analyser are set in Settings. The default language is English, with a selector in Settings.
+- **Gain range ±30 dB**: every band's gain and the Range of the Dynamic and SP sections go from -30 to +30 dB (the displayed scale already reached ±30).
+- **Smooth display**: the curves and the spectrum are redrawn 60 times per second. Changing the lookahead is crossfaded, so it does not click while you move it.
+- **Spectrum colours**: the analyser colour after the EQ, before the EQ and for the external sidechain can be changed in Settings.
+- **Level line on the THR knobs**: a thin line around the Threshold knob of Dynamic and SP shows the level that the selected band is receiving, so you can set the threshold against the real signal. Its colour is set in Settings (white by default).
+- **Mouse wheel**: over a band it changes the Q; over a Low Cut or High Cut it steps through the slopes (6 to 120 dB/oct). Settings has a single wheel-sensitivity slider that scales every wheel edit (Q, cut slope, ATTIT, sidechain Q), so it can be tuned for any mouse.
 - **Auto release** (button A) for Dynamic and SP, with the same two-stage behaviour as TIT MB; **Solo** on cut bands lets you hear what is being removed.
 - Stereo, Mid/Side or L/R processing, solo per band, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
 - Clean start: no bands. One click on an empty part of the graph creates a band in the first free slot; double-click switches it on or off. A click at the very low end creates a high-pass; at the high end, a low-pass.
