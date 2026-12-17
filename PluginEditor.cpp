@@ -181,7 +181,7 @@ public:
         anScBox.setSelectedId (TitQProcessor::settingInt ("specSc", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         anScBox.onChange = [this] { const int v = anScBox.getSelectedId() - 1; proc.specScOn.store (v == 1); TitQProcessor::setSettingInt ("specSc", v); };
         gpuBox.addItem (tr ("Sí (por defecto)", "Yes (default)"), 1); gpuBox.addItem (tr ("No (solo procesador)", "No (CPU only)"), 2);
-        gpuBox.setSelectedId (TitQProcessor::settingInt ("gpu", 1) == 1 ? 1 : 2, juce::dontSendNotification);
+        gpuBox.setSelectedId (TitQProcessor::settingInt ("gpu", 0) == 1 ? 1 : 2, juce::dontSendNotification);
         gpuBox.onChange = [this] { TitQProcessor::setSettingInt ("gpu", gpuBox.getSelectedId() == 1 ? 1 : 0); };
         for (auto* c : { &meterBox, &startDbBox, &growBox, &anViewBox, &anScBox, &gpuBox }) addAndMakeVisible (*c);
         // ---- colores de las sombras dinámicas (como TIT MB) ----
@@ -987,7 +987,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     setSize (1320, 737);
     // cada mando, caja y boton se guarda como imagen: al repintar la grafica (espectro y curvas) los que quedan debajo se copian ya dibujados en vez de volver a dibujarse (texto, aros, sombras) en cada fotograma
     for (auto* c : getChildren()) c->setBufferedToImage (true);
-    if (TitQProcessor::settingInt ("gpu", 1) == 1)
+    if (TitQProcessor::settingInt ("gpu", 0) == 1)
     {   // dibujo con la tarjeta grafica (OpenGL): la grafica y los mandos se componen en la GPU en vez de dibujarse en el procesador
         glContext.setComponentPaintingEnabled (true);
         glContext.setContinuousRepainting (false);
@@ -1141,7 +1141,7 @@ void TitQEditor::openSettings()
     auto* top = getTopLevelComponent();
     const int avail = juce::jmax (260, (top != nullptr ? top->getHeight() : getHeight()) - 90);
     auto host = std::make_unique<SettingsHost> (proc, juce::jmin (700, avail));
-    if (TitQProcessor::settingInt ("gpu", 1) == 1)
+    if (TitQProcessor::settingInt ("gpu", 0) == 1)
     {   // con el dibujo por tarjeta grafica el globo (CallOutBox) dentro de la ventana no llegaba a mostrarse: los Ajustes se abren en su propia ventana nativa, fuera del contexto OpenGL
         juce::DialogWindow::LaunchOptions o;
         o.content.setOwned (host.release());
