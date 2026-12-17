@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <unordered_map>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_opengl/juce_opengl.h>
 #include "PluginProcessor.h"
@@ -199,6 +200,9 @@ private:
     void buildSpectrumPaths (const titspec::StereoSpectrum& sp,
                              juce::Path& line, juce::Path& fill) const;
 
+    mutable std::unordered_map<uint64_t, std::atomic<float>*> rawCache;   // ajustes ya buscados (banda, nombre)
+    std::atomic<float>* rawp (int b, const char* name) const;
+    std::atomic<float>* rawg (const char* name) const;
     TitQProcessor& proc;
     TitLaf laf;
     juce::Image background;

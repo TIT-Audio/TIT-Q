@@ -855,7 +855,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
             for (int b = 0; b < kNumBands; ++b)
             {
                 if (b == selected || ! (multiSel & (1u << b)) || ! isBandUsed (b)) continue;
-                if ((! std::strcmp (name, "dyn") || ! std::strcmp (name, "sp")) && typeHasNoGain ((int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load()))) continue;
+                if ((! std::strcmp (name, "dyn") || ! std::strcmp (name, "sp")) && typeHasNoGain ((int) std::lround (rawp (b, "type")->load()))) continue;
                 setParamGesture (pid (b, name), v);
             }
             repaint();
@@ -1195,7 +1195,7 @@ void TitQEditor::selectBand (int b)
         knobs[(size_t) i].att.reset();
         knobs[(size_t) i].att = std::make_unique<SliderAtt> (proc.apvts, pid (b, kKnobIds[i]), knobs[(size_t) i].s);
     }
-    lastTypeSeen = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+    lastTypeSeen = (int) std::lround (rawp (b, "type")->load());
     updateEnabledStates();
     repaint();
 }
@@ -1238,7 +1238,7 @@ void TitQEditor::syncSlopeBox (int type)
         for (size_t i = 0; i < slopeVals.size(); ++i) slopeBox.addItem (juce::String ((int) slopeVals[i]) + " dB/oct", (int) i + 1);
     }
     if (slopeVals.empty() || ! isBandUsed (selected)) return;
-    const float cur = proc.apvts.getRawParameterValue (pid (selected, "slope"))->load();
+    const float cur = rawp (selected, "slope")->load();
     if (cur == slopeShown) return;
     slopeShown = cur;
     int idx = -1; for (size_t i = 0; i < slopeVals.size(); ++i) if (std::abs (slopeVals[i] - cur) < 0.01f) idx = (int) i;
@@ -1271,7 +1271,7 @@ void TitQEditor::showBandContextMenu (int b)
 {
     if (! isBandUsed (b)) return;
     selectBand (b);
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+    const int type = (int) std::lround (rawp (b, "type")->load());
     const bool noGain = typeHasNoGain (type);
     auto flag = [this, b] (const char* n) { return proc.apvts.getRawParameterValue (pid (b, n))->load() > 0.5f; };
     juce::PopupMenu m;
@@ -1282,12 +1282,12 @@ void TitQEditor::showBandContextMenu (int b)
     const auto sv = slopeChoicesFor (type);
     if (! sv.empty())
     {
-        juce::PopupMenu sm; const float cur = proc.apvts.getRawParameterValue (pid (b, "slope"))->load();
+        juce::PopupMenu sm; const float cur = rawp (b, "slope")->load();
         for (size_t i = 0; i < sv.size(); ++i) sm.addItem (2000 + (int) i, juce::String ((int) sv[i]) + " dB/oct", true, std::abs (sv[i] - cur) < 0.01f);
         m.addSubMenu (tr ("Pendiente", "Slope"), sm);
     }
     {
-        juce::PopupMenu cm; const int cur = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "chmode"))->load());
+        juce::PopupMenu cm; const int cur = (int) std::lround (rawp (b, "chmode")->load());
         static const char* names[] = { "ST", "M", "S", "L", "R" };
         const juce::String full[] = { tr ("Estéreo", "Stereo"), "Mid", "Side", tr ("Solo izquierdo", "Left only"), tr ("Solo derecho", "Right only") };
         for (int i = 0; i < 5; ++i) cm.addItem (3000 + i, juce::String (names[i]) + "  -  " + full[i], true, i == cur);
@@ -1306,7 +1306,7 @@ void TitQEditor::showBandContextMenu (int b)
     m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (mp.x, mp.y, 1, 1)), [safe, b, sv] (int r)
     {
         if (safe == nullptr || r <= 0) return;
-        if (r == 1) { const bool grp = (safe->multiSel & (1u << b)) != 0; const float nv = safe->proc.apvts.getRawParameterValue (pid (b, "on"))->load() > 0.5f ? 0.f : 1.f;
+        if (r == 1) { const bool grp = (safe->multiSel & (1u << b)) != 0; const float nv = safe->rawp (b, "on")->load() > 0.5f ? 0.f : 1.f;
             for (int k = 0; k < kNumBands; ++k) if ((k == b || (grp && (safe->multiSel & (1u << k)))) && safe->isBandUsed (k)) safe->setParamGesture (pid (k, "on"), nv); }
         else if (r == 2) safe->toggleParam (pid (b, "solo"));
         else if (r == 4) safe->toggleParam (pid (b, "dyn"));
@@ -1321,7 +1321,7 @@ void TitQEditor::showBandContextMenu (int b)
 
 void TitQEditor::showTypeMenu()
 {
-    const int cur = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+    const int cur = (int) std::lround (rawp (selected, "type")->load());
     juce::PopupMenu m;
     buildTypeMenu (m, cur, 0);
     juce::Component::SafePointer<TitQEditor> safe (this);
@@ -1336,7 +1336,7 @@ void TitQEditor::updateEnabledStates()
 {
     // Las ruletas que no sirven para la curva elegida DESAPARECEN (no se atenuan): el panel solo muestra lo que se puede tocar
     const bool used = isBandUsed (selected);
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+    const int type = (int) std::lround (rawp (selected, "type")->load());
     {   // SL TIT: la ruleta de Q recorre exactamente el rango permitido de la consola (tope izquierdo = Q minima, tope derecho = Q maxima)
         auto& q = knobs[kQ].s;
         if (type == SLTIT) { q.lo = titq::kSltitQMin; q.hi = titq::kSltitQMax; }
@@ -1350,8 +1350,8 @@ void TitQEditor::updateEnabledStates()
     typeBtn.setButtonText (typeNames()[juce::jlimit (0, typeNames().size() - 1, type)]);
     bandBtn.setButtonText (tr ("Banda: ", "Band: ") + juce::String (selected + 1));
     {   // el cajon se abre solo al encender Dinamica o SP en la banda activa
-        const bool dyn = used && ! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
-        const bool sp  = used && ! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f;
+        const bool dyn = used && ! typeHasNoGain (type) && rawp (selected, "dyn")->load() > 0.5f;
+        const bool sp  = used && ! typeHasNoGain (type) && rawp (selected, "sp")->load() > 0.5f;
         if (selected == lastBandForDrawer) { if (dyn && ! lastDynOn) dyOpen = true; if (sp && ! lastSpOn) spOpen = true; }
         lastBandForDrawer = selected; lastDynOn = dyn; lastSpOn = sp;
     }
@@ -1359,8 +1359,8 @@ void TitQEditor::updateEnabledStates()
     applyWindowHeight();
     layoutPanel();
 
-    const bool dynOn = proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
-    const bool extSel = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "scsrc"))->load()) == 1;
+    const bool dynOn = rawp (selected, "dyn")->load() > 0.5f;
+    const bool extSel = (int) std::lround (rawp (selected, "scsrc")->load()) == 1;
     scWarn.setVisible (used && ! drawerRect.isEmpty() && dynOn && ! typeHasNoGain (type) && extSel && ! proc.extScActive.load());
 
     for (int b = 0; b < kNumBands; ++b)
@@ -1442,13 +1442,13 @@ void TitQEditor::layoutPanel()
 {
     auto S = [this] (int v) { return juce::roundToInt ((double) v * panelScale); };   // el panel tiene tamaño fijo: no crece con la ventana (como Pro-Q)
     const bool used = isBandUsed (selected);
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+    const int type = (int) std::lround (rawp (selected, "type")->load());
     const bool noGain = typeHasNoGain (type);
     const bool boob = isBoobtec (type), boobHigh = type == BOOBTECHigh;
-    const bool dynOn = used && ! noGain && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f;
+    const bool dynOn = used && ! noGain && rawp (selected, "dyn")->load() > 0.5f;
     const bool freeOn = dynOn && isFreeScOn (selected);
-    const bool spOn = used && ! noGain && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f;
-    const bool spFreeOn = spOn && proc.apvts.getRawParameterValue (pid (selected, "spscfree"))->load() > 0.5f;
+    const bool spOn = used && ! noGain && rawp (selected, "sp")->load() > 0.5f;
+    const bool spFreeOn = spOn && rawp (selected, "spscfree")->load() > 0.5f;
     const bool show = used && ! panelClosed;
     // una sola fila abajo: a la derecha de los mandos principales se despliega UNA seccion (dinamica o SP) con la flecha
     const bool secDyn = show && dyOpen && dynOn;     // Dynamic se abre a la derecha y SP a la izquierda, pueden estar las dos a la vez
@@ -1608,23 +1608,43 @@ void TitQEditor::layoutPanel()
 }
 
 
+// punteros a los ajustes ya buscados: antes cada lectura montaba un texto y lo buscaba en la lista de todos los ajustes (decenas de veces por fotograma)
+std::atomic<float>* TitQEditor::rawp (int b, const char* name) const
+{
+    const uint64_t k = (uint64_t) (uintptr_t) name * 32u + (uint64_t) b;
+    auto it = rawCache.find (k);
+    if (it != rawCache.end()) return it->second;
+    auto* p = proc.apvts.getRawParameterValue (pid (b, name));
+    rawCache.emplace (k, p);
+    return p;
+}
+std::atomic<float>* TitQEditor::rawg (const char* name) const
+{
+    const uint64_t k = (uint64_t) (uintptr_t) name * 32u + 31u + 0x4000000000000000ull;
+    auto it = rawCache.find (k);
+    if (it != rawCache.end()) return it->second;
+    auto* p = proc.apvts.getRawParameterValue (name);
+    rawCache.emplace (k, p);
+    return p;
+}
+
 bool TitQEditor::isBandUsed (int b) const
 {
-    return proc.apvts.getRawParameterValue (pid (b, "used"))->load() > 0.5f;
+    return rawp (b, "used")->load() > 0.5f;
 }
 bool TitQEditor::isBandOn (int b) const
 {
-    return isBandUsed (b) && proc.apvts.getRawParameterValue (pid (b, "on"))->load() > 0.5f;
+    return isBandUsed (b) && rawp (b, "on")->load() > 0.5f;
 }
 bool TitQEditor::isFreeScOn (int b) const
 {
-    return proc.apvts.getRawParameterValue (pid (b, "scfree"))->load() > 0.5f;
+    return rawp (b, "scfree")->load() > 0.5f;
 }
 bool TitQEditor::isDynActive (int b) const
 {
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+    const int type = (int) std::lround (rawp (b, "type")->load());
     return isBandOn (b)
-        && proc.apvts.getRawParameterValue (pid (b, "dyn"))->load() > 0.5f
+        && rawp (b, "dyn")->load() > 0.5f
         && ! typeHasNoGain (type);
 }
 int TitQEditor::firstFreeBand() const
@@ -1680,7 +1700,7 @@ juce::Colour TitQEditor::bandColour (int b) const
 {
     if (colMode == 1)
     {
-        const double fc = (double) proc.apvts.getRawParameterValue (pid (b, "freq"))->load();
+        const double fc = (double) rawp (b, "freq")->load();
         for (auto& r : colRanges) if (r.valid && fc >= r.lo && fc <= r.hi) return r.c;
     }
     return slotCol[juce::jlimit (0, titq::kNumBands - 1, b)];
@@ -1701,11 +1721,11 @@ void TitQEditor::edgeShrink()
     for (int b = 0; b < kNumBands; ++b)
     {
         if (! isBandUsed (b) || ! isBandOn (b)) continue;
-        const int t = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+        const int t = (int) std::lround (rawp (b, "type")->load());
         if (! nodeIsDraggableInGain (t)) continue;
-        const double g = proc.apvts.getRawParameterValue (pid (b, "gain"))->load();
+        const double g = rawp (b, "gain")->load();
         need = std::max (need, std::abs (g));
-        if (isDynActive (b)) need = std::max (need, std::abs (g + (double) proc.apvts.getRawParameterValue (pid (b, "range"))->load()));
+        if (isDynActive (b)) need = std::max (need, std::abs (g + (double) rawp (b, "range")->load()));
     }
     for (float v : totalDb) need = std::max (need, (double) std::abs (v));
     need += 0.5;
@@ -1838,7 +1858,7 @@ void TitQEditor::setBoobtecFreqKnob (int mode)
             const int idx = juce::jlimit (0, n2 - 1, (int) std::lround (knobs[kFreq].s.getValue()));
             setParamGesture (pid (selected, "freq"), (float) (mode == 2 ? kBoobHighSteps[idx] : kBoobtecSteps[idx]));
         };
-        const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
+        const float fNow = rawp (selected, "freq")->load();
         const double* st = mode == 2 ? kBoobHighSteps : kBoobtecSteps;
         int idx = 0; for (int i = 1; i < n; ++i) if (std::abs (std::log (fNow / (float) st[i])) < std::abs (std::log (fNow / (float) st[idx]))) idx = i;
         k.s.setValue ((double) idx, juce::dontSendNotification);
@@ -1851,7 +1871,7 @@ void TitQEditor::setBoobtecFreqKnob (int mode)
             sl.s.textFromValueFunction = [] (double v) { static const char* t[3] = { "5 kHz", "10 kHz", "20 kHz" }; return juce::String (t[juce::jlimit (0, 2, (int) std::lround (v))]); };
             sl.s.valueFromTextFunction = [] (const juce::String& t) { const double f = t.getDoubleValue(); return f >= 15.0 ? 2.0 : (f >= 7.0 ? 1.0 : 0.0); };
             sl.s.onValueChange = [this] { setParamGesture (pid (selected, "slope"), (float) (48 * juce::jlimit (0, 2, (int) std::lround (knobs[kSlope].s.getValue())))); };
-            sl.s.setValue ((double) boobHighAttIndex (proc.apvts.getRawParameterValue (pid (selected, "slope"))->load()), juce::dontSendNotification);
+            sl.s.setValue ((double) boobHighAttIndex (rawp (selected, "slope")->load()), juce::dontSendNotification);
             sl.s.updateText();
         }
     }
@@ -1890,7 +1910,7 @@ void TitQEditor::timerCallback()
     // al elegir TIT SKY (11831.67 Hz) o BOOBTEC (25 Hz) en una banda, la frecuencia arranca en ese punto (después se puede mover)
     if (isBandUsed (selected))
     {
-        const int tNow = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+        const int tNow = (int) std::lround (rawp (selected, "type")->load());
         if (lastTypeSeen >= 0 && tNow != lastTypeSeen && tNow == TITSKY)
             setParamGesture (pid (selected, "freq"), (float) kTitSkyStartHz);
         else if (lastTypeSeen >= 0 && tNow != lastTypeSeen && tNow == BOOBTEC)
@@ -1904,25 +1924,25 @@ void TitQEditor::timerCallback()
         }
         else if (double sl = 0, sh = 0; shelfFreqLimits (tNow, sl, sh))
         {   // shelves emulados: la frecuencia no puede salirse del rango medido
-            const double fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
+            const double fNow = rawp (selected, "freq")->load();
             if (fNow < sl - 0.01 || fNow > sh + 0.01) setParamGesture (pid (selected, "freq"), (float) juce::jlimit (sl, sh, fNow));
         }
         else if (tNow == BOOBTEC)
         {   // BOOBTEC Low solo tiene los 4 pasos fijos de graves
-            const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
+            const float fNow = rawp (selected, "freq")->load();
             const float fSn = (float) boobtecSnap ((double) fNow);
             if (std::abs (fNow - fSn) > 0.001f) setParamGesture (pid (selected, "freq"), fSn);
         }
         else if (tNow == BOOBTECHigh)
         {   // BOOBTEC High: los 7 pasos de agudos
-            const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
+            const float fNow = rawp (selected, "freq")->load();
             const float fSn = (float) boobHighSnap ((double) fNow);
             if (std::abs (fNow - fSn) > 0.001f) setParamGesture (pid (selected, "freq"), fSn);
         }
         setBoobtecFreqKnob (tNow == BOOBTEC ? 1 : (tNow == BOOBTECHigh ? 2 : 0));
         if (boobStepped != 0)
         {   // sigue al parametro (automatizacion, presets, clic en la grafica): el mando muestra el paso que corresponde
-            const float fNow = proc.apvts.getRawParameterValue (pid (selected, "freq"))->load();
+            const float fNow = rawp (selected, "freq")->load();
             const double* st = boobStepped == 2 ? kBoobHighSteps : kBoobtecSteps;
             const int n = boobStepped == 2 ? 7 : 4;
             int idx = 0; for (int i = 1; i < n; ++i) if (std::abs (std::log (fNow / (float) st[i])) < std::abs (std::log (fNow / (float) st[idx]))) idx = i;
@@ -1941,8 +1961,8 @@ void TitQEditor::timerCallback()
 
     // la curva se evalúa a la frecuencia de muestreo real del filtrado (con oversampling), igual que el audio
     // (en fase lineal el filtro se calcula a 4x, sin la deformación del bilineal cerca de Nyquist)
-    const int osIdx = juce::jlimit (0, 3, (int) std::lround (proc.apvts.getRawParameterValue ("os")->load()));
-    const bool linear = proc.apvts.getRawParameterValue ("phase")->load() > 0.5f;
+    const int osIdx = juce::jlimit (0, 3, (int) std::lround (rawg ("os")->load()));
+    const bool linear = rawg ("phase")->load() > 0.5f;
     viewFs = proc.currentSampleRate.load() * (linear ? 4.0 : (double) (1 << osIdx));
     if ((double) fMaxView() > 0.45 * viewFs) viewFs = std::max (viewFs, 2.5 * (double) fMaxView());   // solo para dibujar: si el maximo elegido pasa de Nyquist, la curva se calcula a una frecuencia mayor
     osBox.setEnabled (! linear);
@@ -1953,7 +1973,7 @@ void TitQEditor::timerCallback()
         // con una Q alta (picos estrechos) la rejilla de 1 muestra cada 3 px se salta la punta y el filo sale torcido / parpadea: se evalua a 1 muestra por pixel
         bool narrowPeak = false;
         for (int b = 0; b < kNumBands && ! narrowPeak; ++b)
-            if (isBandUsed (b) && proc.apvts.getRawParameterValue (pid (b, "q"))->load() > 6.f) narrowPeak = true;
+            if (isBandUsed (b) && rawp (b, "q")->load() > 6.f) narrowPeak = true;
         const int steps = juce::jmax (2, (int) (disp.getWidth() / (narrowPeak ? 1.0f : 3.0f)));
         const bool grid = steps != cacheSteps || viewFs != cacheFs || fMinView() != cacheFMin || fMaxView() != cacheFMax || disp.getWidth() != cacheW;
         if (grid)
@@ -1981,7 +2001,7 @@ void TitQEditor::timerCallback()
             }
             else boobFreqShown[(size_t) b] = -1.f;
             const bool dynOn = isDynActive (b);
-            const double range = (double) proc.apvts.getRawParameterValue (pid (b, "range"))->load();
+            const double range = (double) rawp (b, "range")->load();
             const double amount = (double) proc.dynAmount[(size_t) b].load();
 
             BandSettings live, still, full;
@@ -2021,8 +2041,8 @@ void TitQEditor::timerCallback()
             if (std::abs (p - old) > 0.004 || ((p < 0.0) != (old < 0.0))) { sl.getProperties().set ("meter", p); sl.repaint(); }
         };
         const bool used = isBandUsed (selected);
-        const bool dOn = used && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f && isBandOn (selected);
-        const bool sOn = used && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f && isBandOn (selected);
+        const bool dOn = used && rawp (selected, "dyn")->load() > 0.5f && isBandOn (selected);
+        const bool sOn = used && rawp (selected, "sp")->load() > 0.5f && isBandOn (selected);
         setMeter (kThr,   dOn ? (double) proc.dynLevelDb[(size_t) selected].load() : -200.0, dOn);
         setMeter (kSpThr, sOn ? (double) proc.spLevelDb (selected) : -200.0, sOn);
     }
@@ -2044,8 +2064,8 @@ void TitQEditor::timerCallback()
     }
 
     if (! meterOn && specTick && ! spLinePost.isEmpty()) { spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); spLineSc.clear(); spFillSc.clear(); }
-    if (dragBand >= 0 && nodeIsDraggableInGain ((int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load())))
-        edgeGrow (std::abs (proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load()) >= (float) gScale - 0.05f);
+    if (dragBand >= 0 && nodeIsDraggableInGain ((int) std::lround (rawp (dragBand, "type")->load())))
+        edgeGrow (std::abs (rawp (dragBand, "gain")->load()) >= (float) gScale - 0.05f);
     else if (dragBand < 0 && dragRangeBand < 0) edgeSince = 0;
     if ((tick % 6) == 0) edgeShrink();
     if ((tick % 60) == 0) { reloadColours(); ++colVer; }   // recoge los cambios de colores hechos en Settings
@@ -2066,8 +2086,8 @@ bool TitQEditor::scFreeActive (juce::String& fId, juce::String& qId) const
 {
     if (! isBandUsed (selected)) return false;
     if (isFreeScOn (selected)) { fId = pid (selected, "scfreq"); qId = pid (selected, "scq"); return true; }
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
-    if (! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f && proc.apvts.getRawParameterValue (pid (selected, "spscfree"))->load() > 0.5f)
+    const int type = (int) std::lround (rawp (selected, "type")->load());
+    if (! typeHasNoGain (type) && rawp (selected, "sp")->load() > 0.5f && rawp (selected, "spscfree")->load() > 0.5f)
     { fId = pid (selected, "spscfreq"); qId = pid (selected, "spscq"); return true; }
     return false;
 }
@@ -2092,11 +2112,11 @@ std::vector<TitQEditor::ScBar> TitQEditor::scBars() const
 {
     std::vector<ScBar> out;
     if (! isBandUsed (selected)) return out;
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (selected, "type"))->load());
+    const int type = (int) std::lround (rawp (selected, "type")->load());
     int idx = 0;
-    if (isFreeScOn (selected) && proc.apvts.getRawParameterValue (pid (selected, "dyn"))->load() > 0.5f && ! typeHasNoGain (type))
+    if (isFreeScOn (selected) && rawp (selected, "dyn")->load() > 0.5f && ! typeHasNoGain (type))
         out.push_back ({ pid (selected, "scfreq"), pid (selected, "scq"), scStrip (idx++), false });
-    if (! typeHasNoGain (type) && proc.apvts.getRawParameterValue (pid (selected, "sp"))->load() > 0.5f && proc.apvts.getRawParameterValue (pid (selected, "spscfree"))->load() > 0.5f)
+    if (! typeHasNoGain (type) && rawp (selected, "sp")->load() > 0.5f && rawp (selected, "spscfree")->load() > 0.5f)
         out.push_back ({ pid (selected, "spscfreq"), pid (selected, "spscq"), scStrip (idx++), true });
     return out;
 }
@@ -2392,7 +2412,7 @@ int TitQEditor::findDynCurve (juce::Point<float> p, bool inside) const
     for (int b = 0; b < kNumBands; ++b)
     {
         if (! isBandUsed (b) || ! isBandOn (b) || ! isDynActive (b)) continue;
-        const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+        const int type = (int) std::lround (rawp (b, "type")->load());
         if (isBoobtec (type) || ! nodeIsDraggableInGain (type)) continue;
         const float yFull  = dbToY ((float) fullBands[(size_t) b].magnitudeDb (f, viewFs));
         const float yStill = dbToY ((float) ghostBands[(size_t) b].magnitudeDb (f, viewFs));
@@ -2510,7 +2530,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
         {
             multiSel = 0; selectBand (cb);
             dragRangeBand = cb; dragRangeY0 = e.position.y;
-            dragRange0 = proc.apvts.getRawParameterValue (pid (cb, "range"))->load();
+            dragRange0 = rawp (cb, "range")->load();
             proc.apvts.getParameter (pid (cb, "range"))->beginChangeGesture();
             grabKeyboardFocus(); repaint();
             return;
@@ -2521,7 +2541,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
         {   // borde de la sombra del SP: arrastrar arriba/abajo cambia su rango (como en la dinamica)
             multiSel = 0; selectBand (sbnd);
             dragSpBand = sbnd; dragSpY0 = e.position.y; dragSpW = juce::jmax (0.25f, wsp);
-            dragSpDepth0 = proc.apvts.getRawParameterValue (pid (sbnd, "spdepth"))->load();
+            dragSpDepth0 = rawp (sbnd, "spdepth")->load();
             proc.apvts.getParameter (pid (sbnd, "spdepth"))->beginChangeGesture();
             grabKeyboardFocus(); repaint();
             return;
@@ -2559,10 +2579,10 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
             if (nb >= 0)
             {
                 lastCreateMs = juce::Time::getMillisecondCounter();
-                if (isBandOn (nb) && nodeIsDraggableInGain ((int) std::lround (proc.apvts.getRawParameterValue (pid (nb, "type"))->load())))
+                if (isBandOn (nb) && nodeIsDraggableInGain ((int) std::lround (rawp (nb, "type")->load())))
                 {
                     dragBand = nb; dragFreqLocked = false;
-                    dragStartY = e.position.y; dragBoost0 = proc.apvts.getRawParameterValue (pid (nb, "boost"))->load();
+                    dragStartY = e.position.y; dragBoost0 = rawp (nb, "boost")->load();
                     proc.apvts.getParameter (pid (nb, "freq"))->beginChangeGesture();
                     proc.apvts.getParameter (pid (nb, "gain"))->beginChangeGesture();
                     proc.apvts.getParameter (pid (nb, "boost"))->beginChangeGesture();
@@ -2593,7 +2613,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
         if (isBandOn (hit))   // una banda apagada se selecciona pero no se arrastra
         {
             dragBand = hit;
-            dragStartY = e.position.y; dragBoost0 = proc.apvts.getRawParameterValue (pid (hit, "boost"))->load();
+            dragStartY = e.position.y; dragBoost0 = rawp (hit, "boost")->load();
             proc.apvts.getParameter (pid (hit, "freq"))->beginChangeGesture();
             proc.apvts.getParameter (pid (hit, "gain"))->beginChangeGesture();
             proc.apvts.getParameter (pid (hit, "boost"))->beginChangeGesture();
@@ -2626,7 +2646,7 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         setParam (pid (dragRangeBand, "range"), std::abs (r) < 0.05f ? 0.f : r);
         if (TitQProcessor::settingInt ("dbGrow", 1) == 1)
         {
-            const float g = proc.apvts.getRawParameterValue (pid (dragRangeBand, "gain"))->load();
+            const float g = rawp (dragRangeBand, "gain")->load();
             edgeGrow (std::abs (g + r) >= (float) gScale - 0.05f);
         }
         repaint (displayArea().toNearestInt().expanded (4));
@@ -2644,10 +2664,10 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
         return;
     }
     if (dragBand < 0) return;
-    const float f00 = proc.apvts.getRawParameterValue (pid (dragBand, "freq"))->load(), g00 = proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load();
-    const int type0 = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
+    const float f00 = rawp (dragBand, "freq")->load(), g00 = rawp (dragBand, "gain")->load();
+    const int type0 = (int) std::lround (rawp (dragBand, "type")->load());
     { double fl = 5.0, fh = 1.0e9; double xf = xToFreq (e.position.x); if (shelfFreqLimits (type0, fl, fh)) xf = juce::jlimit (fl, fh, xf); if (type0 == BOOBTEC) xf = boobtecSnap (xf); else if (type0 == BOOBTECHigh) xf = boobHighSnap (xf); if (! dragFreqLocked) setParam (pid (dragBand, "freq"), (float) xf); }
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (dragBand, "type"))->load());
+    const int type = (int) std::lround (rawp (dragBand, "type")->load());
     if (nodeIsDraggableInGain (type))
     {
         const float g = yToDb (e.position.y);
@@ -2659,17 +2679,17 @@ void TitQEditor::mouseDrag (const juce::MouseEvent& e)
     // seleccion multiple: las demas bandas seleccionadas se mueven con la misma variacion (proporcion en frecuencia, dB en ganancia)
     if (multiSel & (1u << dragBand))
     {
-        const float f1 = proc.apvts.getRawParameterValue (pid (dragBand, "freq"))->load(), g1 = proc.apvts.getRawParameterValue (pid (dragBand, "gain"))->load();
+        const float f1 = rawp (dragBand, "freq")->load(), g1 = rawp (dragBand, "gain")->load();
         const double ratio = f00 > 0.f ? (double) f1 / f00 : 1.0;
         const float dg = g1 - g00;
         if (std::abs (ratio - 1.0) > 1e-9 || std::abs (dg) > 1e-6f)
             for (int b = 0; b < kNumBands; ++b)
             {
                 if (b == dragBand || ! (multiSel & (1u << b)) || ! isBandUsed (b) || ! isBandOn (b)) continue;
-                const int tb = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
+                const int tb = (int) std::lround (rawp (b, "type")->load());
                 if (isBoobtec (tb)) continue;
-                if (! dragFreqLocked) setParam (pid (b, "freq"), (float) juce::jlimit (5.0, 30000.0, proc.apvts.getRawParameterValue (pid (b, "freq"))->load() * ratio));
-                if (nodeIsDraggableInGain (tb) && std::abs (dg) > 1e-6f) setParam (pid (b, "gain"), proc.apvts.getRawParameterValue (pid (b, "gain"))->load() + dg);
+                if (! dragFreqLocked) setParam (pid (b, "freq"), (float) juce::jlimit (5.0, 30000.0, rawp (b, "freq")->load() * ratio));
+                if (nodeIsDraggableInGain (tb) && std::abs (dg) > 1e-6f) setParam (pid (b, "gain"), rawp (b, "gain")->load() + dg);
             }
     }
 }
@@ -2787,9 +2807,9 @@ void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
     {
         int tb = findNode (e.position);
         if (tb < 0 && isBandUsed (selected) && displayArea().contains (e.position)) tb = selected;
-        if (tb >= 0 && isBandOn (tb) && isBoobtec ((int) std::lround (proc.apvts.getRawParameterValue (pid (tb, "type"))->load())))
+        if (tb >= 0 && isBandOn (tb) && isBoobtec ((int) std::lround (rawp (tb, "type")->load())))
         {
-            const float a = proc.apvts.getRawParameterValue (pid (tb, "atten"))->load();
+            const float a = rawp (tb, "atten")->load();
             const float na = juce::jlimit (0.f, 10.f, std::round ((a + w.deltaY * 6.f * (float) proc.clickConfig.wheelQSpeed) * 20.f) / 20.f);   // pasos de 0,05
             if (tb != selected) selectBand (tb);
             if (na != a) setParamGesture (pid (tb, "atten"), na);
@@ -2802,14 +2822,14 @@ void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
     if (! cfg.wheelQ) return;
     const int hit = findNode (e.position);
     if (hit < 0 || ! isBandOn (hit)) return;
-    const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (hit, "type"))->load());
+    const int type = (int) std::lround (rawp (hit, "type")->load());
     if (type == LowCut || type == HighCut)
     {   // Low Cut / High Cut: la rueda cambia la pendiente (slope) un paso por cada muesca (hacia arriba = mas pendiente)
         { const float dy = w.deltaY * (float) cfg.wheelQSpeed; slopeWheelAcc += dy; if ((slopeWheelAcc > 0.f) != (dy > 0.f)) slopeWheelAcc = dy; }
         if (std::abs (slopeWheelAcc) < 0.05f) return;
         const int dir = slopeWheelAcc > 0.f ? 1 : -1; slopeWheelAcc = 0.f;
         const auto sv = slopeChoicesFor (type);
-        const float cur = proc.apvts.getRawParameterValue (pid (hit, "slope"))->load();
+        const float cur = rawp (hit, "slope")->load();
         int idx = 0; for (size_t i = 1; i < sv.size(); ++i) if (std::abs (sv[i] - cur) < std::abs (sv[(size_t) idx] - cur)) idx = (int) i;
         const int ni = juce::jlimit (0, (int) sv.size() - 1, idx + dir);
         if (hit != selected) selectBand (hit);
@@ -2823,7 +2843,7 @@ void TitQEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
     auto r = p->getNormalisableRange();
     double lo = r.start, hi = r.end;
     if (type == SLTIT) { lo = titq::kSltitQMin; hi = titq::kSltitQMax; }
-    const float q = proc.apvts.getRawParameterValue (pid (hit, "q"))->load();
+    const float q = rawp (hit, "q")->load();
     const float nq = (float) juce::jlimit (lo, hi, (double) q * std::exp (w.deltaY * 1.5 * cfg.wheelQSpeed));
     if (hit != selected) selectBand (hit);
     setParamGesture (pid (hit, "q"), nq);
@@ -3232,7 +3252,7 @@ if (mode == 1)
         const auto st = proc.readBandSettings (b);
         if (isBoobtec (st.type)) continue;
         const float amount = proc.dynAmount[(size_t) b].load();
-        const float rangeDyn = proc.apvts.getRawParameterValue (pid (b, "range"))->load();
+        const float rangeDyn = rawp (b, "range")->load();
         const auto node = nodePosition (b);
         const float y1 = dbToY (st.gain + rangeDyn * amount);
         g.setColour (kPink2.withAlpha (0.85f));
