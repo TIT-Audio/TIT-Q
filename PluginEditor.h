@@ -205,7 +205,6 @@ private:
     double scale = 1.0;
     double panelScale = 1.0;
     double shownL = 0.0, shownR = 0.0; int targetL = 0, targetR = 0; bool animPanel = true; float sectionAlpha = 1.f;   // animacion del ancho del panel   // escala fija del panel de la banda
-    double viewFsHi = 0.0, cacheFsHi = 0.0;   // frecuencia de muestreo virtual (solo para dibujar por encima de Nyquist; 0 = no hace falta)
     double viewFs = 44100.0;     // frecuencia de muestreo real del filtrado (con oversampling) para dibujar la curva
 
     // globales
@@ -267,7 +266,6 @@ private:
     // curva
     std::array<titq::EqBand, titq::kNumBands> viewBands;   // curva en vivo (con la dinámica actuando)
     std::array<titq::EqBand, titq::kNumBands> fullBands;   // curva con la dinámica a fondo (rango completo): su hueco con la estática es la sombra de color
-    std::array<titq::EqBand, titq::kNumBands> hiView, hiFull, hiGhost;   // las mismas curvas a la frecuencia virtual (solo el tramo por encima de Nyquist)
     std::array<titq::EqBand, titq::kNumBands> ghostBands;  // curva estática (dinámica en reposo)
     int lastTypeSeen = -1;
     int dragBand = -1;
