@@ -115,6 +115,7 @@ private:
     void setBaseLatency (int samples);
     void handleAsyncUpdate() override;
     titq::SpectralEngine spEngine;
+    int dbgTest = 0;   // version de prueba
     std::array<titq::SpBand, titq::SpectralEngine::kMaxBands> spBands;
     // forma real de la curva de una banda BOOBTEC para el SP (se recalcula solo cuando cambian sus ajustes)
     struct SpCurve { titq::BandSettings set; bool dynOn = false; float range = 0.f; double fs = 0.0; bool valid = false; double peak = 0.0; float cw[titq::SpBand::kCw] = {}; };
