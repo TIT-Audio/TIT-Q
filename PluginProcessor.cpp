@@ -64,7 +64,7 @@ bool TitQProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 
 void TitQProcessor::prepareToPlay (double sampleRate, int)
 {
-    currentSampleRate = sampleRate;
+    currentSampleRate = sampleRate; dbgTest = settingInt ("dbgTest", 0);
 
     for (size_t i = 0; i < oversamplers.size(); ++i)
     {
@@ -387,9 +387,10 @@ void TitQProcessor::runSpectral (juce::AudioBuffer<float>& main, int numCh, int 
         any = any || spBands[(size_t) b].active;
     }
     if (any != spActive) { spActive = any; spEngine.reset(); }
-    if (spActiveFlag.exchange (any) != any)
+    const int dbgT = dbgTest;   // VERSION DE PRUEBA: 16 sin aviso de latencia del SP, 32 sin proceso SP (se lee una vez en prepareToPlay)
+    if (spActiveFlag.exchange (any) != any && (dbgT & 16) == 0)
         triggerAsyncUpdate();      // la latencia cambia solo mientras alguna banda usa SP (y solo si el estado cambia de verdad)
-    if (! spActive) return;
+    if (! spActive || (dbgT & 32) != 0) return;
     float* ch[2] = { main.getWritePointer (0), numCh > 1 ? main.getWritePointer (1) : main.getWritePointer (0) };
     const float* ex[2] = { nullptr, nullptr };
     if (ext != nullptr && ext->getNumChannels() > 0) { ex[0] = ext->getReadPointer (0); ex[1] = ext->getNumChannels() > 1 ? ext->getReadPointer (1) : ex[0]; }

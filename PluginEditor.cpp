@@ -2034,7 +2034,7 @@ void TitQEditor::timerCallback()
             for (int i = 0; i <= steps; ++i) { totalDb[(size_t) i] += magView[(size_t) b][(size_t) i]; totalGhostDb[(size_t) i] += magGhost[(size_t) b][(size_t) i]; }
         }
         // SP: la curva rosa baila con la reduccion real que hace el motor espectral en cada frecuencia
-        for (int i = 0; i <= steps; ++i) totalDb[(size_t) i] += proc.spReductionDb (stepFreq[(size_t) i]);
+        if ((TitQProcessor::settingInt ("dbgTest", 0) & 4) == 0) for (int i = 0; i <= steps; ++i) totalDb[(size_t) i] += proc.spReductionDb (stepFreq[(size_t) i]);
         if (proc.spRunning()) curveDirty = true;
     }
 
@@ -2048,7 +2048,7 @@ void TitQEditor::timerCallback()
         };
         const bool used = isBandUsed (selected);
         const bool dOn = used && rawp (selected, "dyn")->load() > 0.5f && isBandOn (selected);
-        const bool sOn = used && rawp (selected, "sp")->load() > 0.5f && isBandOn (selected);
+        const bool sOn = used && rawp (selected, "sp")->load() > 0.5f && isBandOn (selected) && (TitQProcessor::settingInt ("dbgTest", 0) & 8) == 0;
         setMeter (kThr,   dOn ? (double) proc.dynLevelDb[(size_t) selected].load() : -200.0, dOn);
         setMeter (kSpThr, sOn ? (double) proc.spLevelDb (selected) : -200.0, sOn);
     }
@@ -2060,7 +2060,7 @@ void TitQEditor::timerCallback()
     {
         const double sr = proc.currentSampleRate.load();
         if (sr != specFs) { specFs = sr; specPre.prepare (sr); specPost.prepare (sr); specSc.prepare (sr); }
-        const bool preOn = proc.specViewMode.load() == 0, scOn = proc.specScOn.load() && proc.extScActive.load();
+        const bool preOn = proc.specViewMode.load() == 0, scOn = proc.specScOn.load() && proc.extScActive.load() && (TitQProcessor::settingInt ("dbgTest", 0) & 2) == 0;
         specPre.feed (proc.analyzerPre);  specPre.update (17.f / 60.f);     // misma caida que TIT METER con Release 1000 ms (17 dB/s); se alimenta siempre (la curva de la banda dinamica usa specPre)
         specPost.feed (proc.analyzerPost); specPost.update (17.f / 60.f);
         spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); spLineSc.clear(); spFillSc.clear();
@@ -3228,8 +3228,9 @@ if (mode == 1)
 
     };
     // con Dynamic o SP activos las curvas cambian en CADA fotograma: rehacer y copiar una imagen de varios MB costaba ~10 veces mas que dibujar las bandas (ya en cache) directamente
-    bool curvesAnimated = proc.spRunning();
-    for (int b = 0; b < kNumBands && ! curvesAnimated; ++b) curvesAnimated = isDynActive (b) && isBandUsed (b);
+    const int dbgT = TitQProcessor::settingInt ("dbgTest", 0);   // VERSION DE PRUEBA (1 capa de imagen como antes, 2 sin sidechain en el espectro, 4 sin curva SP en vivo, 8 sin medidor THR del SP, 16 sin aviso de latencia del SP, 32 sin proceso SP)
+    bool curvesAnimated = (dbgT & 1) == 0 && proc.spRunning();
+    for (int b = 0; b < kNumBands && ! curvesAnimated && (dbgT & 1) == 0; ++b) curvesAnimated = isDynActive (b) && isBandUsed (b);
     if (curvesAnimated)
     {
         if (! curveLayer.isNull()) curveLayer = juce::Image();   // al parar la animacion, la capa se rehace entera

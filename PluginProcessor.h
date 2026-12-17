@@ -113,6 +113,7 @@ private:
     void setBaseLatency (int samples);
     void handleAsyncUpdate() override;
     titq::SpectralEngine spEngine;
+    int dbgTest = 0;   // version de prueba
     std::array<titq::SpBand, titq::SpectralEngine::kMaxBands> spBands;
     bool spActive = false;
     std::atomic<bool> spActiveFlag { false };
