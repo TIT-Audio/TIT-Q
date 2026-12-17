@@ -5,14 +5,14 @@
 ![TIT Q with EQ curve and live spectrum](docs/tit-q.jpg)
 
 ## Features
-- Up to 32 bands (created one by one with a click; band picker "Band: N" with arrows and a 4-column list): bell (with a Slope control: 12 dB/oct is the classic bell; from 18 up to 96 dB/oct it becomes a flat-top bell with steep sides), low/high shelf, low/high cut (continuous slopes from 6 up to 120 dB/oct), tilt shelf, notch, band pass, all pass, and character bands: **SL TIT** (bell, high-pass, low-pass, low and high shelf), **AP TIT** (bell, low and high shelf), **BOOBTEC** (low and high), **TIT 250** and **TIT SKY**. Shelves and cuts of the character bands are free in frequency, interpolated between measured points; the emulated shelves (SL TIT and AP TIT, low and high) are limited to the measured range and cannot be dragged beyond it. The character bands follow curves measured on reference equalisers (frequency, Q and gain interaction).
+- Up to 32 bands (created one by one with a click; band picker "Band: N" with arrows and a 4-column list): bell (with a Slope control: 12 dB/oct is the classic bell; from 18 up to 96 dB/oct it becomes a flat-top bell with steep sides), low/high shelf, low/high cut (continuous slopes from 6 up to 120 dB/oct), tilt shelf, notch, band pass, all pass, and character bands: **SL TIT** (bell, high-pass, low-pass, low and high shelf), **AP TIT** (bell), **BOOBTEC** (low and high), **TIT 250** and **TIT SKY**. Shelves and cuts of the character bands are free in frequency, interpolated between measured points; the emulated shelves (SL TIT, low and high) are limited to the measured range and cannot be dragged beyond it. The character bands follow curves measured on reference equalisers (frequency, Q and gain interaction).
 - Band panel: click on the graph to create a band; the panel at the bottom has the curve menu (Bell, Low Shelf, Low Cut, High Shelf, High Cut, Notch, Band Pass, Tilt Shelf, Flat Tilt, All Pass and the character curves). It only shows the knobs that the chosen curve uses; the dynamics knobs appear when Dynamic is on.
 - **Dynamic bands**: each band can compress or expand by level, with its own detector, threshold, ratio, knee, attack, release, an internal or external sidechain and an optional free detection band. A transparent coloured shadow shows the dynamic range of each band (colours editable per band or by frequency range).
 - **SP spectral dynamics**: reduces or boosts only the frequencies of a band that cross the threshold (Auto or absolute threshold, range, density, spectral tilt, From/To range, compress or expand, own sidechain and own shadow).
 - Every band is drawn with its own translucent coloured fill (its curve against the 0 dB line); the selected band is brighter. Drag a box over empty space to select several bands (Shift/Ctrl + click adds or removes one, Ctrl+A selects all) and press Delete to remove them all at once. A plain click on empty space still creates a band.
 - **Undo / Redo** (buttons or Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z; history of up to 300 steps while the editor is open), **A/B** with copy to the other slot, and **Auto Gain** (matches the output level to the input level so you compare at equal loudness; off by default, and Settings can make it start on).
-- Copy / paste bands between instances (Ctrl+C / Ctrl+V or the "..." menu; goes through the system clipboard). Settings: minimum and maximum frequency shown in the graph (down to 5 Hz and up to 30 kHz, also at 44.1/48 kHz).
-- Dynamics extras: **lookahead** (0-20 ms; the detectors see the signal before it is processed, latency is reported), a band can take its detector from **another band's dynamic activity** (SC: Band N), and a global **stereo width** control (0-200 %).
+- Copy / paste bands between instances (Ctrl+C / Ctrl+V or the "..." menu; goes through the system clipboard). Settings: minimum and maximum frequency shown in the graph (down to 5 Hz and up to 30 kHz). The maximum is always available, also at 44.1/48 kHz without oversampling: above the Nyquist limit of the sample rate the curve is drawn as the ideal curve (computed at a higher virtual sample rate), only for display, because the audio itself cannot contain anything above Nyquist; with oversampling or linear phase the drawn curve is the real one up to 30 kHz.
+- Dynamics extras: **lookahead** (0-20 ms; the detectors see the signal before it is processed, latency is reported; while you move the knob the audio delay does not change, so nothing is heard while dragging, and it switches to the new value with a single short crossfade when the knob stops), a band can take its detector from **another band's dynamic activity** (SC: Band N), and a global **stereo width** control (0-200 %).
 - **Spectrum grab**: Alt + click on the graph creates a bell at the nearest spectrum peak; drag up or down to boost or cut it. **Piano**: an optional keyboard under the graph; click a key to put the active band on that note.
 - Display: dB scale from ±3 to ±30 (fixed or growing while you drag, with a smooth animation), FFT or RTA analyser (spectrum scaled like TIT METER); startup scale and analyser are set in Settings. The default language is English, with a selector in Settings.
 - **Gain range ±30 dB**: every band's gain and the Range of the Dynamic and SP sections go from -30 to +30 dB (the displayed scale already reached ±30).
@@ -36,7 +36,7 @@
 - **TIT 250**: bell with adjustable Q from 0.393 (wide) to 2.121 (narrow).
 - **TIT SKY**: 12 dB/oct high shelf whose frequency and Q follow measured curves as the gain increases (up to 10.14 dB).
 - **BOOBTEC**: Low = low-shelf type with a four-position frequency selector (20 / 30 / 60 / 100); High = treble band with seven frequencies, bandwidth and attenuation selector. Boost (BOOB) and attenuation (ATTIT) controls; dragging the node up/down moves BOOB.
-- **AP TIT**: bell with automatic Q that depends on the gain, plus low and high shelves whose corner follows the selected frequency and the gain.
+- **AP TIT**: bell with automatic Q that depends on the gain.
 - **SL TIT**: bell, 18 dB/oct high-pass, 12 dB/oct low-pass and two shelves.
 
 ## Engine
@@ -74,9 +74,9 @@ SL TIT is a submenu. All the curves were measured on the reference console chann
 - **Low-pass**: 2-pole (12 dB/oct) filter, the frequency is the -3 dB point (3 to 20 kHz).
 - **Low Shelf** (30 to 450 Hz) and **High Shelf** (1.5 to 16 kHz): shelves with a fixed gentle slope. The frequency you set is the knob frequency of the original, which is not the corner of the shelf: the plugin converts it with the measured tables (for example the 30 Hz position has its corner near 80 Hz).
 
-## AP TIT (Bell / Low Shelf / High Shelf)
+## AP TIT (Bell)
 
-AP TIT is a submenu. The two shelves were measured on the reference 4-band proportional-Q unit with pink noise (every frequency position, boost and cut). Their frequency is free: the corner is interpolated between the measured positions (and extrapolated beyond them), and it also moves with the gain like the reference does (high shelf corner rises with boost; low shelf corner drops slightly). Fit error is about 0.1 dB at the measured points. The SL TIT shelves and cuts are also free in frequency now, interpolated between the measured points.
+AP TIT is a single bell whose Q follows the gain (measured on the reference unit). It has no shelves.
 
 ## BOOBTEC (Low / High)
 BOOBTEC is a submenu in the curve list with two bands:
