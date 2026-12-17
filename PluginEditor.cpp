@@ -3148,8 +3148,7 @@ if (mode == 1)
         const auto node = nodePosition (b);
         const float y1 = dbToY (st.gain + rangeDyn * amount);
         g.setColour (kPink2.withAlpha (0.85f));
-        g.drawLine (node.x, node.y, node.x, y1, 2.f * s);
-        g.fillEllipse (node.x - 3.5f * s, y1 - 3.5f * s, 7.f * s, 7.f * s);
+        g.fillEllipse (node.x - 3.5f * s, y1 - 3.5f * s, 7.f * s, 7.f * s);   // solo el punto de la ganancia actual (sin la linea recta hasta el nodo)
         // asa de la curva de rango (la sombra): se arrastra arriba/abajo; encima de la ganancia = upward, debajo = downward
         const float yT = dbToY (st.gain + rangeDyn);
         g.setColour (kPink2.withAlpha (b == selected ? 0.95f : 0.55f));
