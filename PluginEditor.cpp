@@ -2866,6 +2866,23 @@ void TitQEditor::buildSpectrumPaths (const titspec::StereoSpectrum& sp, juce::Pa
 }
 
 // ---------- dibujo ----------
+// firma de la geometria dibujada de una banda: si no cambia, se reutilizan sus trazados ya calculados (antes se rehacian en cada repintado)
+size_t TitQEditor::gfxKey (int b, int steps, juce::Rectangle<int> dispI, int variant, const titq::SpBand* sb) const
+{
+    size_t h = 1469598103u;
+    auto mix = [&] (size_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); };
+    mix (bandVer[(size_t) b]); mix ((size_t) steps); mix ((size_t) variant);
+    mix ((size_t) dispI.getX()); mix ((size_t) dispI.getY()); mix ((size_t) dispI.getWidth()); mix ((size_t) dispI.getHeight());
+    mix (std::hash<float>() (dbRange())); mix (std::hash<double>() (scale));
+    mix (std::hash<double>() (cacheFMin)); mix (std::hash<double>() (cacheFMax)); mix (std::hash<double>() (cacheFs));
+    if (sb != nullptr)
+    {
+        mix (std::hash<double>() (sb->depthDb)); mix (std::hash<double>() (sb->freq)); mix (std::hash<double>() (sb->q));
+        mix (std::hash<double>() (sb->lo)); mix (std::hash<double>() (sb->hi)); mix ((size_t) sb->shape); mix (sb->expand ? 1u : 0u);
+    }
+    return h;
+}
+
 void TitQEditor::paint (juce::Graphics& g)
 {
     PerfScope perfP (gPaint);
@@ -3006,17 +3023,29 @@ for (int b = 0; b < kNumBands; ++b) anyDyn = anyDyn || isDynActive (b);
 
 const int steps = cacheSteps;
 const bool haveCache = steps >= 2 && (int) totalDb.size() == steps + 1;
-if (haveCache)
-{   // reduccion de vertices: en los tramos casi planos no hace falta un punto por pixel (el trazo con grosor y esquinas redondeadas es lo que mas cuesta dibujar)
-    float lyC = 0.f, lyG = 0.f; int liC = 0, liG = 0;
-    for (int i = 0; i <= steps; ++i)
+if (haveCache && mode == 1)
+{   // curva total: solo se rehace (y se convierte en contorno) cuando cambian sus puntos; el trazo grueso de brillo era lo mas caro de cada repintado
+    size_t hk = 1469598103u;
+    auto mixk = [&] (size_t v) { hk ^= v + 0x9e3779b97f4a7c15ull + (hk << 6) + (hk >> 2); };
+    for (int i = 0; i <= steps; ++i) { mixk (std::hash<float>() (totalDb[(size_t) i])); mixk (std::hash<float>() (totalGhostDb[(size_t) i])); }
+    mixk ((size_t) steps); mixk (std::hash<float>() (dbRange())); mixk (std::hash<double>() (scale)); mixk ((size_t) dispI.getX()); mixk ((size_t) dispI.getY()); mixk ((size_t) dispI.getWidth()); mixk ((size_t) dispI.getHeight());
+    if (! totValid || hk != totKey)
     {
-        const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
-        const float y  = dbToY (totalDb[(size_t) i]);
-        const float yG = dbToY (totalGhostDb[(size_t) i]);
-        if (i == 0) { curve.startNewSubPath (x, y); ghost.startNewSubPath (x, yG); lyC = y; lyG = yG; continue; }
-        if (i == steps || std::abs (y - lyC) >= 0.35f || i - liC >= 12)  { curve.lineTo (x, y);  lyC = y;  liC = i; }
-        if (i == steps || std::abs (yG - lyG) >= 0.35f || i - liG >= 12) { ghost.lineTo (x, yG); lyG = yG; liG = i; }
+        totKey = hk; totValid = true;
+        float lyC = 0.f, lyG = 0.f; int liC = 0, liG = 0;
+        for (int i = 0; i <= steps; ++i)
+        {   // reduccion de vertices: en los tramos casi planos no hace falta un punto por pixel
+            const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
+            const float y  = dbToY (totalDb[(size_t) i]);
+            const float yG = dbToY (totalGhostDb[(size_t) i]);
+            if (i == 0) { curve.startNewSubPath (x, y); ghost.startNewSubPath (x, yG); lyC = y; lyG = yG; continue; }
+            if (i == steps || std::abs (y - lyC) >= 0.35f || i - liC >= 12)  { curve.lineTo (x, y);  lyC = y;  liC = i; }
+            if (i == steps || std::abs (yG - lyG) >= 0.35f || i - liG >= 12) { ghost.lineTo (x, yG); lyG = yG; liG = i; }
+        }
+        totGlow.clear(); totLine.clear(); totGhost.clear();
+        juce::PathStrokeType (7.f * s, juce::PathStrokeType::beveled, juce::PathStrokeType::butt).createStrokedPath (totGlow, curve);   // brillo suave: esquinas simples (mucho mas barato)
+        juce::PathStrokeType (2.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (totLine, curve);
+        juce::PathStrokeType (1.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (totGhost, ghost);
     }
 }
 // relleno translúcido de cada banda (su propia curva contra la línea de 0 dB), con el color de la banda
@@ -3028,33 +3057,45 @@ if (haveCache)
     {
         if (mode == 0 ? b == liveBand : b != liveBand) continue;
         if (! haveCache || ! magOn[(size_t) b] || ! isBandOn (b)) continue;
-        std::vector<float> xs, ys; float dev = 0.f;
-        for (int i = 0; i <= steps; ++i)
-        {
-            const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
-            const float y = dbToY (magView[(size_t) b][(size_t) i]);
-            xs.push_back (x); ys.push_back (y); dev = juce::jmax (dev, std::abs (y - y0));
-        }
-        if (dev < 0.6f) continue;
-        juce::Path fill, edge;
-        fill.startNewSubPath (xs[0], y0);
-        // el borde solo se traza donde la curva se separa de 0 dB: asi no queda una linea de color cruzando todo el espectro
-        bool pen = false;
-        for (size_t i = 0; i < xs.size(); ++i)
-        {
-            fill.lineTo (xs[i], ys[i]);
-            const bool off = std::abs (ys[i] - y0) > 2.0f * (float) scale || (i > 0 && std::abs (ys[i - 1] - y0) > 2.0f * (float) scale);   // la raya del borde solo donde la curva se separa de verdad del 0 (las colas largas de BOOBTEC High no dibujan una linea suelta)
-            if (! off) { pen = false; continue; }
-            if (! pen) { edge.startNewSubPath (xs[i > 0 ? i - 1 : i], ys[i > 0 ? i - 1 : i]); pen = true; }
-            edge.lineTo (xs[i], ys[i]);
-        }
-        fill.lineTo (xs.back(), y0); fill.closeSubPath();
         const bool hot = b == selected || (multiSel & (1u << b)) != 0;
+        auto& pc = pcFill[(size_t) b];
+        const size_t key = gfxKey (b, steps, dispI, hot ? 2 : 1, nullptr);
+        if (! pc.valid || pc.key != key)
+        {   // la geometria de la banda solo se rehace si algo de ella cambio; el trazo se convierte en contorno una vez
+            pc.key = key; pc.valid = true; pc.empty = true; pc.a.clear(); pc.b.clear();
+            std::vector<float>& xs = gfxXs; std::vector<float>& ys = gfxYs; xs.clear(); ys.clear(); float dev = 0.f;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
+                const float y = dbToY (magView[(size_t) b][(size_t) i]);
+                xs.push_back (x); ys.push_back (y); dev = juce::jmax (dev, std::abs (y - y0));
+            }
+            if (dev >= 0.6f)
+            {
+                juce::Path fill, edge;
+                fill.startNewSubPath (xs[0], y0);
+                // el borde solo se traza donde la curva se separa de 0 dB: asi no queda una linea de color cruzando todo el espectro
+                bool pen = false;
+                for (size_t i = 0; i < xs.size(); ++i)
+                {
+                    fill.lineTo (xs[i], ys[i]);
+                    const bool off = std::abs (ys[i] - y0) > 2.0f * (float) scale || (i > 0 && std::abs (ys[i - 1] - y0) > 2.0f * (float) scale);   // la raya del borde solo donde la curva se separa de verdad del 0 (las colas largas de BOOBTEC High no dibujan una linea suelta)
+                    if (! off) { pen = false; continue; }
+                    if (! pen) { edge.startNewSubPath (xs[i > 0 ? i - 1 : i], ys[i > 0 ? i - 1 : i]); pen = true; }
+                    edge.lineTo (xs[i], ys[i]);
+                }
+                fill.lineTo (xs.back(), y0); fill.closeSubPath();
+                pc.a = fill;
+                juce::PathStrokeType ((hot ? 1.4f : 1.f) * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (pc.b, edge);
+                pc.empty = false;
+            }
+        }
+        if (pc.empty) continue;
         const auto col = bandColour (b);
         g.setColour (col.withAlpha (juce::jmin (1.f, (hot ? 0.26f : 0.13f) * opFill)));
-        g.fillPath (fill);
+        g.fillPath (pc.a);
         g.setColour (col.withAlpha (hot ? 0.80f : 0.40f));
-        g.strokePath (edge, juce::PathStrokeType ((hot ? 1.4f : 1.f) * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.fillPath (pc.b);
     }
 }
 // sombra de color de cada banda dinámica: el hueco entre su curva en reposo y su curva con la dinámica a fondo (muy transparente)
@@ -3062,23 +3103,31 @@ for (int b = 0; b < kNumBands; ++b)
 {
     if (mode == 0 ? b == liveBand : b != liveBand) continue;
     if (! haveCache || ! magOn[(size_t) b] || ! isDynActive (b)) continue;
-    juce::Path sh, edge;
-    std::vector<float> xs, ys0, ys1;
-    for (int i = 0; i <= steps; ++i)
+    auto& pc = pcDyn[(size_t) b];
+    const size_t key = gfxKey (b, steps, dispI, 1, nullptr);
+    if (! pc.valid || pc.key != key)
     {
-        const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
-        xs.push_back (x);
-        ys0.push_back (dbToY (magGhost[(size_t) b][(size_t) i]));
-        ys1.push_back (dbToY (magFull[(size_t) b][(size_t) i]));
+        pc.key = key; pc.valid = true; pc.empty = false; pc.a.clear(); pc.b.clear();
+        std::vector<float>& xs = gfxXs; std::vector<float>& ys0 = gfxYs; std::vector<float>& ys1 = gfxYs2; xs.clear(); ys0.clear(); ys1.clear();
+        for (int i = 0; i <= steps; ++i)
+        {
+            const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
+            xs.push_back (x);
+            ys0.push_back (dbToY (magGhost[(size_t) b][(size_t) i]));
+            ys1.push_back (dbToY (magFull[(size_t) b][(size_t) i]));
+        }
+        juce::Path sh, edge;
+        for (size_t i = 0; i < xs.size(); ++i) { if (i == 0) { sh.startNewSubPath (xs[i], ys0[i]); edge.startNewSubPath (xs[i], ys1[i]); } else if (i + 1 < xs.size() && std::abs (ys0[i] - ys0[i - 1]) < 0.15f && std::abs (ys1[i] - ys1[i - 1]) < 0.15f && (i % 8) != 0) continue; else { sh.lineTo (xs[i], ys0[i]); edge.lineTo (xs[i], ys1[i]); } }
+        for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], ys1[i]);
+        sh.closeSubPath();
+        pc.a = sh;
+        juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (pc.b, edge);
     }
-    for (size_t i = 0; i < xs.size(); ++i) { if (i == 0) { sh.startNewSubPath (xs[i], ys0[i]); edge.startNewSubPath (xs[i], ys1[i]); } else if (i + 1 < xs.size() && std::abs (ys0[i] - ys0[i - 1]) < 0.15f && std::abs (ys1[i] - ys1[i - 1]) < 0.15f && (i % 8) != 0) continue; else { sh.lineTo (xs[i], ys0[i]); edge.lineTo (xs[i], ys1[i]); } }
-    for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], ys1[i]);
-    sh.closeSubPath();
     const auto col = dynShadowColour (b);
     g.setColour (col.withAlpha (juce::jmin (1.f, (b == selected ? 0.30f : 0.20f) * opShadow)));
-    g.fillPath (sh);
+    g.fillPath (pc.a);
     g.setColour (col.withAlpha (0.55f));
-    g.strokePath (edge, juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.fillPath (pc.b);
 }
 // sombra azul propia del SP: hasta donde puede bajar la zona de la banda (profundidad x peso de la zona), debajo de su curva estatica
 for (int b = 0; b < kNumBands; ++b)
@@ -3087,34 +3136,42 @@ for (int b = 0; b < kNumBands; ++b)
     const auto sb = proc.readSpBand (b);
     if (! sb.active || ! haveCache || ! magOn[(size_t) b]) continue;
     const double gSp = spGain (b);
-    juce::Path sh, edge;
-    std::vector<float> xs, y0s, y1s;
-    for (int i = 0; i <= steps; ++i)
-    {
-        const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
-        const double f = stepFreq[(size_t) i];
-        const double base = magGhost[(size_t) b][(size_t) i];
-        xs.push_back (x); y0s.push_back (dbToY ((float) base));
-        y1s.push_back (dbToY ((float) (base + sb.depthDb * spWeightAt (b, i, sb, f, gSp))));
-    }
-    bool inEdge = false;   // el borde azul solo se dibuja donde la sombra se separa de la curva de la banda (fuera de la Q no hay linea)
-    const float minGap = 1.6f * s;
-    for (size_t i = 0; i < xs.size(); ++i)
-    {
-        if (i == 0) sh.startNewSubPath (xs[i], y0s[i]); else sh.lineTo (xs[i], y0s[i]);
-        if (std::abs (y1s[i] - y0s[i]) > minGap)
-        {
-            if (! inEdge) { edge.startNewSubPath (xs[i], y1s[i]); inEdge = true; } else edge.lineTo (xs[i], y1s[i]);
-        }
-        else inEdge = false;
-    }
-    for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], y1s[i]);
-    sh.closeSubPath();
+    auto& pc = pcSp[(size_t) b];
+    const size_t key = gfxKey (b, steps, dispI, 1, &sb);
     const auto spc = spShadowColour (b);
+    if (! pc.valid || pc.key != key)
+    {
+        pc.key = key; pc.valid = true; pc.empty = false; pc.a.clear(); pc.b.clear();
+        std::vector<float>& xs = gfxXs; std::vector<float>& y0s = gfxYs; std::vector<float>& y1s = gfxYs2; xs.clear(); y0s.clear(); y1s.clear();
+        for (int i = 0; i <= steps; ++i)
+        {
+            const float x = disp.getX() + disp.getWidth() * (float) i / (float) steps;
+            const double f = stepFreq[(size_t) i];
+            const double base = magGhost[(size_t) b][(size_t) i];
+            xs.push_back (x); y0s.push_back (dbToY ((float) base));
+            y1s.push_back (dbToY ((float) (base + sb.depthDb * spWeightAt (b, i, sb, f, gSp))));
+        }
+        juce::Path sh, edge;
+        bool inEdge = false;   // el borde azul solo se dibuja donde la sombra se separa de la curva de la banda (fuera de la Q no hay linea)
+        const float minGap = 1.6f * s;
+        for (size_t i = 0; i < xs.size(); ++i)
+        {
+            if (i == 0) sh.startNewSubPath (xs[i], y0s[i]); else sh.lineTo (xs[i], y0s[i]);
+            if (std::abs (y1s[i] - y0s[i]) > minGap)
+            {
+                if (! inEdge) { edge.startNewSubPath (xs[i], y1s[i]); inEdge = true; } else edge.lineTo (xs[i], y1s[i]);
+            }
+            else inEdge = false;
+        }
+        for (size_t i = xs.size(); i-- > 0;) sh.lineTo (xs[i], y1s[i]);
+        sh.closeSubPath();
+        pc.a = sh;
+        juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (pc.b, edge);
+    }
     g.setColour (spc.withAlpha (juce::jmin (1.f, (b == selected ? 0.30f : 0.20f) * opShadow)));
-    g.fillPath (sh);
+    g.fillPath (pc.a);
     g.setColour (spc.withAlpha (0.55f));
-    g.strokePath (edge, juce::PathStrokeType (1.f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.fillPath (pc.b);
     {   // asa del borde (se agarra y se arrastra): aro en la frecuencia de la banda
         const float xh = freqToX ((float) sb.freq);
         const int ih = juce::jlimit (0, steps, juce::roundToInt ((xh - disp.getX()) / disp.getWidth() * (float) steps));
@@ -3133,14 +3190,14 @@ for (int b = 0; b < kNumBands; ++b)
 if (mode == 1 && anyDyn)
 {
     g.setColour (juce::Colours::white.withAlpha (0.35f));
-    g.strokePath (ghost, juce::PathStrokeType (1.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.fillPath (totGhost);
 }
 if (mode == 1)
 {
     g.setColour (kPink.withAlpha (0.25f));
-    g.strokePath (curve, juce::PathStrokeType (7.f * s, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));   // brillo suave: esquinas simples (mucho mas barato)
+    g.fillPath (totGlow);
     g.setColour (kPink2);
-    g.strokePath (curve, juce::PathStrokeType (2.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.fillPath (totLine);
 }
 
     };
