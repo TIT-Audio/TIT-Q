@@ -39,6 +39,34 @@ static juce::String fmtDb (float db)
 // =====================================================================================================
 //  Menú de configuración de clics / dobles clics + presets .json
 // =====================================================================================================
+// ---- registro de rendimiento (solo si existe el archivo "perflog.txt" junto a los ajustes de TIT Q): escribe cada 2 s cuanto tardan el dibujo, el temporizador y el arrastre ----
+namespace
+{
+    struct PerfStat { double sum = 0, mx = 0; int n = 0; void add (double ms) { sum += ms; mx = juce::jmax (mx, ms); ++n; } void reset() { *this = {}; } };
+    PerfStat gPaint, gTimer, gDrag; double gLastTick = 0, gMaxGap = 0, gLastFlush = 0; int gOn = -1;
+    struct PerfScope
+    {
+        PerfStat& st; double t0;
+        explicit PerfScope (PerfStat& s) : st (s), t0 (juce::Time::getMillisecondCounterHiRes()) {}
+        ~PerfScope() { st.add (juce::Time::getMillisecondCounterHiRes() - t0); }
+    };
+    void perfTick (bool gpu, int sr)
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        if (gOn < 0 || now - gLastFlush > 30000.0) gOn = TitQProcessor::settingsFile().getSiblingFile ("perflog.txt").existsAsFile() ? 1 : 0;
+        if (gOn != 1) { gLastTick = now; return; }
+        if (gLastTick > 0) gMaxGap = juce::jmax (gMaxGap, now - gLastTick);
+        gLastTick = now;
+        if (now - gLastFlush < 2000.0) return;
+        gLastFlush = now;
+        auto f = [] (const PerfStat& p) { return juce::String (p.n) + " x media " + juce::String (p.n ? p.sum / p.n : 0.0, 2) + " ms, max " + juce::String (p.mx, 1) + " ms"; };
+        const auto line = juce::Time::getCurrentTime().toString (false, true) + " | GPU " + (gpu ? "si" : "no") + " | fs " + juce::String (sr)
+                        + " | dibujo: " + f (gPaint) + " | temporizador: " + f (gTimer) + " | arrastre: " + f (gDrag) + " | mayor parada entre fotogramas " + juce::String (gMaxGap, 0) + " ms\n";
+        TitQProcessor::settingsFile().getSiblingFile ("perflog.txt").appendText (line);
+        gPaint.reset(); gTimer.reset(); gDrag.reset(); gMaxGap = 0;
+    }
+}
+
 namespace
 {
 class SettingsPanel : public juce::Component
@@ -1838,6 +1866,7 @@ void TitQEditor::setBoobtecFreqKnob (int mode)
 
 void TitQEditor::timerCallback()
 {
+    PerfScope perfT (gTimer); perfTick (glContext.isAttached(), (int) proc.currentSampleRate.load());
     animPanel = TitQProcessor::settingInt ("animPanel", 1) == 1;
     if (std::abs (targetL - shownL) > 0.5 || std::abs (targetR - shownR) > 0.5)
     {   // el panel se ensancha / estrecha con suavidad al abrir o cerrar las secciones Dynamic / SP
@@ -2574,6 +2603,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
 
 void TitQEditor::mouseDrag (const juce::MouseEvent& e)
 {
+    PerfScope perfD (gDrag);
     if (marqueeActive)
     {
         marqueeNow = e.position;
@@ -2838,6 +2868,7 @@ void TitQEditor::buildSpectrumPaths (const titspec::StereoSpectrum& sp, juce::Pa
 // ---------- dibujo ----------
 void TitQEditor::paint (juce::Graphics& g)
 {
+    PerfScope perfP (gPaint);
     // CAPA ESTATICA (fondo + caja de la grafica + rejilla + escalas): se dibuja una sola vez y solo se rehace si cambia el tamaño, la escala de dB o el rango de Hz
     {
         const float rangeNow = dbRange();
