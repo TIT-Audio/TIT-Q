@@ -12,6 +12,7 @@ static juce::Colour defSlotColour (int i)
 }
 
 using namespace titq;
+static constexpr double kUiHz = 30.0;   // fotogramas por segundo de la interfaz (temporizador); las constantes de tiempo de las animaciones se calculan a partir de este valor
 
 static const juce::Colour kPink  (0xffff2e9a);
 static const juce::Colour kPink2 (0xffff7ac0);
@@ -993,7 +994,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
         glContext.setContinuousRepainting (false);
         glContext.attachTo (*this);
     }
-    startTimerHz (60);
+    startTimerHz ((int) kUiHz);
 }
 
 TitQEditor::~TitQEditor()
@@ -1893,7 +1894,7 @@ void TitQEditor::timerCallback()
         if (! animPanel) { shownL = targetL; shownR = targetR; }
         else
         {
-            const double k = 1.0 - std::exp (-(1000.0 / 60.0) / 55.0);
+            const double k = 1.0 - std::exp (-(1000.0 / kUiHz) / 55.0);
             shownL += (targetL - shownL) * k; shownR += (targetR - shownR) * k;
             if (std::abs (targetL - shownL) <= 0.5) shownL = targetL;
             if (std::abs (targetR - shownR) <= 0.5) shownR = targetR;
@@ -1902,7 +1903,7 @@ void TitQEditor::timerCallback()
     }
     if (holdBand >= 0 && hoverNode < 0 && editKnob < 0 && juce::Time::getMillisecondCounter() >= holdUntil)
     { holdBand = -1; repaint (displayArea().toNearestInt().expanded (4)); }
-    if (++histTick >= 6) { histTick = 0; proc.historyPoll(); }
+    if (++histTick >= (int) (kUiHz / 10.0)) { histTick = 0; proc.historyPoll(); }
     undoBtn.setEnabled (proc.canUndo()); redoBtn.setEnabled (proc.canRedo());
     { const juce::String t = proc.abSlot() == 0 ? "A" : "B", c = proc.abSlot() == 0 ? "A>B" : "B>A";
       if (abBtn.getButtonText() != t) abBtn.setButtonText (t);
@@ -1954,7 +1955,7 @@ void TitQEditor::timerCallback()
 
     if (std::abs (gShown - gScale) > 1.0e-3)
     {   // la escala visible se acerca a la objetivo con suavidad (60 fotogramas/s): nada de saltos al subir o bajar
-        gShown += (gScale - gShown) * (1.0 - std::exp (-(1000.0 / 60.0) / (juce::jmax (20, animMs) / 3.0)));   // llega al ~95 % en animMs
+        gShown += (gScale - gShown) * (1.0 - std::exp (-(1000.0 / kUiHz) / (juce::jmax (20, animMs) / 3.0)));   // llega al ~95 % en animMs
         if (std::abs (gShown - gScale) < 0.02) gShown = gScale;
         curveDirty = true;
     }
@@ -1968,7 +1969,7 @@ void TitQEditor::timerCallback()
     osBox.setEnabled (! linear);
     lpqBox.setEnabled (linear);
 
-    {   // curvas de las bandas: se evaluan en cada fotograma (60 Hz) pero cada banda solo recalcula si ha cambiado algo (firma por banda) (antes se hacia en cada fotograma para las 32)
+    {   // curvas de las bandas: se evaluan en cada fotograma (30 Hz) pero cada banda solo recalcula si ha cambiado algo (firma por banda) (antes se hacia en cada fotograma para las 32)
         const auto disp = displayArea();
         // con una Q alta (picos estrechos) la rejilla de 1 muestra cada 3 px se salta la punta y el filo sale torcido / parpadea: se evalua a 1 muestra por pixel
         bool narrowPeak = false;
@@ -2002,7 +2003,7 @@ void TitQEditor::timerCallback()
                 if (fs <= 0.f || ! std::isfinite (fs)) fs = s.freq;
                 const double lr = std::log ((double) s.freq / (double) fs);
                 if (std::abs (lr) < 0.002) fs = s.freq;
-                else fs = (float) ((double) fs * std::exp (lr * (1.0 - std::exp (-(1000.0 / 60.0) / 70.0))));   // ~210 ms hasta el 95 %
+                else fs = (float) ((double) fs * std::exp (lr * (1.0 - std::exp (-(1000.0 / kUiHz) / 70.0))));   // ~210 ms hasta el 95 %
                 s.freq = fs;
             }
             else boobFreqShown[(size_t) b] = -1.f;
@@ -2055,27 +2056,27 @@ void TitQEditor::timerCallback()
 
     // analizador FFT a 30 Hz con suavizado (sube rápido, baja más despacio)
     ++tick;
-    const bool specTick = true;                                  // el espectro y las curvas se actualizan a 60 Hz (cada fotograma)
+    const bool specTick = true;                                  // el espectro y las curvas se actualizan a 30 Hz (cada fotograma)
     if (specTick && meterOn)
     {
         const double sr = proc.currentSampleRate.load();
         if (sr != specFs) { specFs = sr; specPre.prepare (sr); specPost.prepare (sr); specSc.prepare (sr); }
         const bool preOn = proc.specViewMode.load() == 0, scOn = proc.specScOn.load() && proc.extScActive.load();
-        specPre.feed (proc.analyzerPre);  specPre.update (17.f / 60.f);     // misma caida que TIT METER con Release 1000 ms (17 dB/s); se alimenta siempre (la curva de la banda dinamica usa specPre)
-        specPost.feed (proc.analyzerPost); specPost.update (17.f / 60.f);
+        specPre.feed (proc.analyzerPre);  specPre.update (17.f / (float) kUiHz);     // misma caida que TIT METER con Release 1000 ms (17 dB/s); se alimenta siempre (la curva de la banda dinamica usa specPre)
+        specPost.feed (proc.analyzerPost); specPost.update (17.f / (float) kUiHz);
         spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); spLineSc.clear(); spFillSc.clear();
         if (preOn) buildSpectrumPaths (specPre, spLinePre, spFillPre);
         buildSpectrumPaths (specPost, spLinePost, spFillPost);
-        if (scOn) { specSc.feed (proc.analyzerSc); specSc.update (17.f / 60.f); buildSpectrumPaths (specSc, spLineSc, spFillSc); }
+        if (scOn) { specSc.feed (proc.analyzerSc); specSc.update (17.f / (float) kUiHz); buildSpectrumPaths (specSc, spLineSc, spFillSc); }
     }
 
     if (! meterOn && specTick && ! spLinePost.isEmpty()) { spLinePre.clear(); spFillPre.clear(); spLinePost.clear(); spFillPost.clear(); spLineSc.clear(); spFillSc.clear(); }
     if (dragBand >= 0 && nodeIsDraggableInGain ((int) std::lround (rawp (dragBand, "type")->load())))
         edgeGrow (std::abs (rawp (dragBand, "gain")->load()) >= (float) gScale - 0.05f);
     else if (dragBand < 0 && dragRangeBand < 0) edgeSince = 0;
-    if ((tick % 6) == 0) edgeShrink();
-    if ((tick % 60) == 0) { reloadColours(); ++colVer; }   // recoge los cambios de colores hechos en Settings
-    if ((tick & 3) == 0) updateEnabledStates();   // no hace falta recolocar todo el panel 60 veces por segundo
+    if ((tick % (int) (kUiHz / 10.0)) == 0) edgeShrink();
+    if ((tick % (int) kUiHz) == 0) { reloadColours(); ++colVer; }   // recoge los cambios de colores hechos en Settings
+    if ((tick & 1) == 0) updateEnabledStates();   // no hace falta recolocar todo el panel 30 veces por segundo
     if (curveDirty) ++curveVer;   // la capa de curvas en cache se rehace en ESTE fotograma (antes se levantaba la marca en el siguiente y se borraba antes de usarla: la curva iba con retraso)
     if (specTick || curveDirty || isMouseButtonDownAnywhere())
         repaint (displayArea().toNearestInt().expanded (24));
