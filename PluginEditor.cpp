@@ -177,8 +177,8 @@ public:
         anViewBox.addItem (tr ("Antes y después (por defecto)", "Before and after (default)"), 1); anViewBox.addItem (tr ("Solo después de procesar", "Only after processing"), 2);
         anViewBox.setSelectedId (TitQProcessor::settingInt ("specView", 0) == 1 ? 2 : 1, juce::dontSendNotification);
         anViewBox.onChange = [this] { const int v = anViewBox.getSelectedId() - 1; proc.specViewMode.store (v); TitQProcessor::setSettingInt ("specView", v); };
-        anScBox.addItem (tr ("No (por defecto)", "No (default)"), 1); anScBox.addItem (tr ("Sí: ver las colisiones con la entrada de sidechain", "Yes: see collisions with the sidechain input"), 2);
-        anScBox.setSelectedId (TitQProcessor::settingInt ("specSc", 0) == 1 ? 2 : 1, juce::dontSendNotification);
+        anScBox.addItem (tr ("No", "No"), 1); anScBox.addItem (tr ("Sí: ver las colisiones con la entrada de sidechain (por defecto)", "Yes: see collisions with the sidechain input (default)"), 2);
+        anScBox.setSelectedId (TitQProcessor::settingInt ("specSc", 1) == 1 ? 2 : 1, juce::dontSendNotification);
         anScBox.onChange = [this] { const int v = anScBox.getSelectedId() - 1; proc.specScOn.store (v == 1); TitQProcessor::setSettingInt ("specSc", v); };
         gpuBox.addItem (tr ("Sí (por defecto)", "Yes (default)"), 1); gpuBox.addItem (tr ("No (solo procesador)", "No (CPU only)"), 2);
         gpuBox.setSelectedId (TitQProcessor::settingInt ("gpu", 0) == 1 ? 1 : 2, juce::dontSendNotification);
@@ -792,7 +792,7 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
         addAndMakeVisible (specModeBtn);
         meterOn = TitQProcessor::settingInt ("meterOn", 1) == 1;
         proc.specViewMode.store (TitQProcessor::settingInt ("specView", 0) == 1 ? 1 : 0);
-        proc.specScOn.store (TitQProcessor::settingInt ("specSc", 0) == 1);
+        proc.specScOn.store (TitQProcessor::settingInt ("specSc", 1) == 1);
         proc.analyzerOn.store (meterOn);
         meterBtn.setClickingTogglesState (true); meterBtn.setToggleState (meterOn, juce::dontSendNotification);
         meterBtn.setTooltip (tr ("M: enciende o apaga el medidor (FFT/RTA). Apagado ahorra CPU en ordenadores modestos", "M: turn the meter (FFT/RTA) on or off. Off saves CPU on low-end computers"));
@@ -2534,7 +2534,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
         const int cb = findDynCurve (e.position);
         if (cb >= 0)
         {
-            multiSel = 0; selectBand (cb);
+            multiSel = 0; { const bool pc = panelClosed; selectBand (cb); panelClosed = pc; }   // pinchar la curva del rango NO reabre los mandos si los has cerrado
             dragRangeBand = cb; dragRangeY0 = e.position.y;
             dragRange0 = rawp (cb, "range")->load();
             proc.apvts.getParameter (pid (cb, "range"))->beginChangeGesture();
@@ -2545,7 +2545,7 @@ void TitQEditor::mouseDown (const juce::MouseEvent& e)
         const int sbnd = findSpCurve (e.position, wsp);
         if (sbnd >= 0)
         {   // borde de la sombra del SP: arrastrar arriba/abajo cambia su rango (como en la dinamica)
-            multiSel = 0; selectBand (sbnd);
+            multiSel = 0; { const bool pc = panelClosed; selectBand (sbnd); panelClosed = pc; }
             dragSpBand = sbnd; dragSpY0 = e.position.y; dragSpW = juce::jmax (0.25f, wsp);
             dragSpDepth0 = rawp (sbnd, "spdepth")->load();
             proc.apvts.getParameter (pid (sbnd, "spdepth"))->beginChangeGesture();
@@ -2751,8 +2751,8 @@ void TitQEditor::mouseDoubleClick (const juce::MouseEvent& e)
         float spw = 0.f;
         int cb = findDynCurve (e.position), sb = findSpCurve (e.position, spw);
         if (cb < 0 && sb < 0) { cb = findDynCurve (e.position, true); sb = findSpCurve (e.position, spw, true); }
-        if (cb >= 0) { selectBand (cb); showRangeEditor (cb, false); return; }
-        if (sb >= 0) { selectBand (sb); showRangeEditor (sb, true); return; }   // doble clic en el borde de la sombra azul del SP: escribir su rango
+        if (cb >= 0) { const bool pc = panelClosed; selectBand (cb); panelClosed = pc; showRangeEditor (cb, false); return; }
+        if (sb >= 0) { const bool pc = panelClosed; selectBand (sb); panelClosed = pc; showRangeEditor (sb, true); return; }   // doble clic en el borde de la sombra azul del SP: escribir su rango
         if (displayArea().contains (e.position) && createNewBandAt (e.position) >= 0) lastCreateMs = juce::Time::getMillisecondCounter();   // doble clic en vacío: crea la banda donde se pulsa
         return;
     }
