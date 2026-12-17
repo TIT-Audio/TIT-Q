@@ -869,9 +869,13 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     groupApply (onBtn, "on"); groupApply (soloBtn, "solo"); groupApply (dynBtn, "dyn"); groupApply (spBtn, "sp");
     addAndMakeVisible (typeBox); addAndMakeVisible (onBtn); addAndMakeVisible (soloBtn); addAndMakeVisible (dynBtn); addAndMakeVisible (spBtn);
     // ganancia de escucha del solo (dB): rueda del raton o escribir el valor; de -30 a +30 dB
-    soloGainLbl.setEditable (false, true, false);
+    soloGainLbl.setEditable (false, false, false);
+    soloGainLbl.setColour (juce::Label::textColourId, juce::Colours::white); soloGainLbl.setColour (juce::Label::backgroundColourId, juce::Colours::black);
+    soloGainLbl.setColour (juce::TextEditor::textColourId, juce::Colours::white); soloGainLbl.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff10040b));
+    soloGainLbl.setColour (juce::TextEditor::highlightColourId, kPink.withAlpha (0.5f));
+    soloGainLbl.onReset = [this] { setSoloGainDb (0.0); };
     soloGainLbl.setJustificationType (juce::Justification::centred);
-    soloGainLbl.setTooltip (tr ("Ganancia del Solo (dB): solo cambia el volumen de la escucha. Rueda del raton o doble clic para escribir (de -30 a +30)", "Solo gain (dB): only changes the listening level. Mouse wheel or double-click to type (-30 to +30)"));
+    soloGainLbl.setTooltip (tr ("Ganancia del Solo (dB): solo cambia el volumen de la escucha. Rueda del raton, un clic para escribir, doble clic para volver a 0 (de -30 a +30)", "Solo gain (dB): only changes the listening level. Mouse wheel, click to type, double-click to reset to 0 (-30 to +30)"));
     soloGainLbl.onWheelDb = [this] (double d) { setSoloGainDb (proc.soloGainDb.load() + d); };
     soloGainLbl.onEditorShow = [this] { if (auto* e = soloGainLbl.getCurrentTextEditor()) { e->setText (juce::String ((double) proc.soloGainDb.load(), 1), false); e->selectAll(); } };
     soloGainLbl.onTextChange = [this] { setSoloGainDb (soloGainLbl.getText().retainCharacters ("-+.,0123456789").replaceCharacter (',', '.').getDoubleValue()); };
