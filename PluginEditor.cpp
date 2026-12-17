@@ -1607,7 +1607,7 @@ int TitQEditor::firstFreeBand() const
 }
 float TitQEditor::fMinView() const { return (float) juce::jlimit (5, 100, hzMinSet); }
 float TitQEditor::fMaxView() const
-{   // el maximo que se elige en Ajustes (hasta 30 kHz) se ve siempre, tambien a 44.1/48 kHz sin oversampling; por encima de Nyquist el eje llega pero NO se dibuja ninguna curva (ahi no hay audio)
+{   // el maximo que se elige en Ajustes (hasta 30 kHz) se ve siempre, tambien a 44.1/48 kHz sin oversampling: por encima de Nyquist la curva se dibuja con una frecuencia de muestreo virtual mas alta
     return juce::jmax (fMinView() * 4.f, (float) juce::jlimit (1000, 30000, hzMaxSet));
 }
 void TitQEditor::reloadColours()
@@ -1915,6 +1915,7 @@ void TitQEditor::timerCallback()
     const int osIdx = juce::jlimit (0, 3, (int) std::lround (proc.apvts.getRawParameterValue ("os")->load()));
     const bool linear = proc.apvts.getRawParameterValue ("phase")->load() > 0.5f;
     viewFs = proc.currentSampleRate.load() * (linear ? 4.0 : (double) (1 << osIdx));
+    if ((double) fMaxView() > 0.45 * viewFs) viewFs = std::max (viewFs, 2.5 * (double) fMaxView());   // solo para dibujar: si el maximo elegido pasa de Nyquist, la curva se calcula a una frecuencia mayor
     osBox.setEnabled (! linear);
     lpqBox.setEnabled (linear);
 
@@ -2941,9 +2942,6 @@ void TitQEditor::paint (juce::Graphics& g)
     // CAPA DE CURVAS EN CACHE: las curvas de las bandas, sombras y la curva total solo se vuelven a dibujar cuando cambian (parametros, seleccion, escala...);
     // mientras solo se mueve el espectro se reutiliza esta imagen (asi el equipo necesita mucha menos CPU y la interfaz va fluida)
     const auto dispI = disp.toNearestInt();
-    // por encima de Nyquist (la mitad de la frecuencia de filtrado real) no hay audio: las curvas y sombras no se dibujan ahi
-    const float nyqHz = (float) (0.5 * viewFs);
-    const auto nyqClip = nyqHz >= fMaxView() ? dispI : dispI.withRight (juce::jlimit (dispI.getX(), dispI.getRight(), (int) std::ceil (freqToX (nyqHz))));
     // banda que se esta arrastrando (rango dinamico o rango SP): su dibujo va aparte, cada fotograma, y NO obliga a rehacer la capa de las demas
     const int liveBand = dragRangeBand >= 0 ? dragRangeBand : dragSpBand;
     size_t othersHash = 1469598103u;   // firma de todo lo que dibuja la capa (sin la banda que se arrastra): ya no depende de curveVer, que sube cada fotograma mientras el SP trabaja
@@ -3116,13 +3114,12 @@ if (mode == 1)
         curveLayer = juce::Image (juce::Image::ARGB, juce::jmax (1, dispI.getWidth()), juce::jmax (1, dispI.getHeight()), true);
         juce::Graphics lg (curveLayer);
         lg.setOrigin (-dispI.getX(), -dispI.getY());
-        lg.reduceClipRegion (nyqClip);
         drawCurves (lg, 0);
     }
     g.drawImageAt (curveLayer, dispI.getX(), dispI.getY());
     {   // la banda que se arrastra y la curva total se dibujan cada fotograma (son baratas); el resto sale de la imagen
         juce::Graphics::ScopedSaveState ssLive (g);
-        g.reduceClipRegion (nyqClip);
+        g.reduceClipRegion (dispI);
         drawCurves (g, 1);
     }
 
