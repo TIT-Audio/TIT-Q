@@ -868,6 +868,15 @@ TitQEditor::TitQEditor (TitQProcessor& p) : AudioProcessorEditor (&p), proc (p)
     };
     groupApply (onBtn, "on"); groupApply (soloBtn, "solo"); groupApply (dynBtn, "dyn"); groupApply (spBtn, "sp");
     addAndMakeVisible (typeBox); addAndMakeVisible (onBtn); addAndMakeVisible (soloBtn); addAndMakeVisible (dynBtn); addAndMakeVisible (spBtn);
+    // ganancia de escucha del solo (dB): rueda del raton o escribir el valor; de -30 a +30 dB
+    soloGainLbl.setEditable (false, true, false);
+    soloGainLbl.setJustificationType (juce::Justification::centred);
+    soloGainLbl.setTooltip (tr ("Ganancia del Solo (dB): solo cambia el volumen de la escucha. Rueda del raton o doble clic para escribir (de -30 a +30)", "Solo gain (dB): only changes the listening level. Mouse wheel or double-click to type (-30 to +30)"));
+    soloGainLbl.onWheelDb = [this] (double d) { setSoloGainDb (proc.soloGainDb.load() + d); };
+    soloGainLbl.onEditorShow = [this] { if (auto* e = soloGainLbl.getCurrentTextEditor()) { e->setText (juce::String ((double) proc.soloGainDb.load(), 1), false); e->selectAll(); } };
+    soloGainLbl.onTextChange = [this] { setSoloGainDb (soloGainLbl.getText().retainCharacters ("-+.,0123456789").replaceCharacter (',', '.').getDoubleValue()); };
+    addAndMakeVisible (soloGainLbl);
+    setSoloGainDb ((double) proc.soloGainDb.load());
     spBtn.setTooltip (tr ("SP = dinamica espectral: reduce solo las frecuencias de la banda que sobresalen (anade latencia mientras se use)", "SP = spectral dynamics: reduces only the frequencies of the band that stick out (adds latency while in use)"));
     addAndMakeVisible (scSrcBox); addAndMakeVisible (dirBox); addAndMakeVisible (freeBtn);
     spDirBox.addItemList (juce::StringArray { "SP Comp", "SP Exp" }, 1);
@@ -1478,7 +1487,7 @@ void TitQEditor::layoutPanel()
 
     for (int i = 0; i < kNumKnobs; ++i) { knobs[(size_t) i].l.setVisible (false); { auto cap = knobCaption (i); if (k2[i] || k3[i]) cap = shortCaption (i); knobs[(size_t) i].l.setText (cap, juce::dontSendNotification); } }
     if (boobHigh) { knobs[kQ].l.setText (tr ("Ancho", "Bandwidth"), juce::dontSendNotification); knobs[kSlope].l.setText ("Attit Sel", juce::dontSendNotification); }
-    juce::Component* const panelComps[] = { &typeBtn, &onBtn, &soloBtn, &dynBtn, &spBtn, &chBox, &prevBtn, &nextBtn, &bandBtn, &closeBtn, &slopeBox, &expandBtn, &spTab, &dyTab,
+    juce::Component* const panelComps[] = { &typeBtn, &onBtn, &soloBtn, &soloGainLbl, &dynBtn, &spBtn, &chBox, &prevBtn, &nextBtn, &bandBtn, &closeBtn, &slopeBox, &expandBtn, &spTab, &dyTab,
                                             &scSrcBox, &dirBox, &freeBtn, &spDirBox, &spSrcBox, &spFreeBtn, &spTiltBtn, &autoRelBtn, &autoThrBtn, &spAutoThrBtn, &spAutoRelBtn };
     for (auto* c : panelComps) c->setVisible (false);
     for (auto& k : knobs) k.s.setVisible (false);
@@ -1532,7 +1541,7 @@ void TitQEditor::layoutPanel()
     nextBtn.setBounds (xr - S (22), ty, S (22), th); xr -= S (22) + gp;
     bandBtn.setBounds (xr - S (60), ty, S (60), th); xr -= S (60) + gp;
     prevBtn.setBounds (xr - S (22), ty, S (22), th);
-    for (auto* c : { (juce::Component*) &typeBtn, (juce::Component*) &onBtn, (juce::Component*) &soloBtn, (juce::Component*) &chBox,
+    for (auto* c : { (juce::Component*) &typeBtn, (juce::Component*) &onBtn, (juce::Component*) &soloBtn, (juce::Component*) &soloGainLbl, (juce::Component*) &chBox,
                      (juce::Component*) &prevBtn, (juce::Component*) &nextBtn, (juce::Component*) &bandBtn, (juce::Component*) &closeBtn })
         c->setVisible (true);
     dynBtn.setVisible (! noGain); spBtn.setVisible (! noGain);
@@ -1544,6 +1553,7 @@ void TitQEditor::layoutPanel()
     typeBtn.setBounds (px + pad, my + S (32), leftW, S (22));
     slopeBox.setBounds (px + pad, my + S (58), leftW, S (22));
     chBox.setBounds (px + pad, my + S (84), leftW, S (22));
+    soloGainLbl.setBounds (px + pad, my + S (108), leftW, S (16));
 
     const int areaH = S (66);
     int kx = px + pad + leftW + S (8) + juce::jmax (0, (Wmain - (pad + leftW + S (8) + knobsW + pad)) / 2);   // los mandos principales quedan centrados
@@ -1888,6 +1898,13 @@ void TitQEditor::setBoobtecFreqKnob (int mode)
         k.s.valueFromTextFunction = nullptr;
         k.att = std::make_unique<SliderAtt> (proc.apvts, pid (selected, "freq"), k.s);   // restaura el rango, la escala y el texto del parametro
     }
+}
+
+void TitQEditor::setSoloGainDb (double db)
+{
+    db = juce::jlimit (-30.0, 30.0, std::round (db * 10.0) / 10.0);
+    proc.soloGainDb.store ((float) db);
+    soloGainLbl.setText ("Solo " + juce::String (db > 0.0 ? "+" : "") + juce::String (db, 1), juce::dontSendNotification);
 }
 
 void TitQEditor::timerCallback()

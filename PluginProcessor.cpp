@@ -76,6 +76,7 @@ void TitQProcessor::prepareToPlay (double sampleRate, int)
     dryChunk.setSize (2, kChunk);
     spEngine.prepare (sampleRate); spActive = false;   // spActiveFlag NO se toca: al reiniciar el host por el cambio de latencia, hacerlo provocaba un bucle de reinicios
     soloFilter.reset();
+    soloBp.reset();
     soloF = soloQ = -1.0; soloKind = -1;
     lastOutGain = juce::Decibels::decibelsToGain (outParam->load());
     agPre = agPost = 0.0; agLast = 1.f;
@@ -519,20 +520,36 @@ void TitQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         if (kind != 0) q = 0.7071;
         if (f != soloF || q != soloQ || kind != soloKind)
         {
-            soloFilter.set (kind == 1 ? Biquad::lowpass (fs, f, q) : kind == 2 ? Biquad::highpass (fs, f, q) : Biquad::bandpass (fs, f, q));
+            if (kind == 0) soloBp.design (fs, f, q);       // banda: paso banda con los lados casi verticales (solo suena lo que esta dentro de la banda)
+            else           soloFilter.set (kind == 1 ? Biquad::lowpass (fs, f, q) : Biquad::highpass (fs, f, q));
             soloF = f; soloQ = q; soloKind = kind;
         }
     };
 
     // el solo respeta el canal de la banda: Stereo = L y R, Mid = solo el mid (en ambos lados), Side = solo el side, L / R = solo ese canal
-    auto soloApply = [&] (float* L, float* R, int n)
+    auto soloProc = [&] (float* x, int n, int ch) { if (soloKind == 0) soloBp.process (x, n, ch); else soloFilter.process (x, n, ch); };
+    auto soloApplyRaw = [&] (float* L, float* R, int n)
     {
         const int mode = R != nullptr ? juce::jlimit (0, 4, (int) std::lround (ptrs[(size_t) soloBand].chmode->load())) : 0;
-        if (mode == 0)      { soloFilter.process (L, n, 0); if (R != nullptr) soloFilter.process (R, n, 1); }
-        else if (mode == 3) { soloFilter.process (L, n, 0); std::fill (R, R + n, 0.f); }
-        else if (mode == 4) { soloFilter.process (R, n, 1); std::fill (L, L + n, 0.f); }
-        else if (mode == 1) { for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + R[i]); soloFilter.process (L, n, 0); std::copy (L, L + n, R); }
-        else                { for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] - R[i]); soloFilter.process (L, n, 1); for (int i = 0; i < n; ++i) R[i] = -L[i]; }
+        if (mode == 0)      { soloProc (L, n, 0); if (R != nullptr) soloProc (R, n, 1); }
+        else if (mode == 3) { soloProc (L, n, 0); std::fill (R, R + n, 0.f); }
+        else if (mode == 4) { soloProc (R, n, 1); std::fill (L, L + n, 0.f); }
+        else if (mode == 1) { for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + R[i]); soloProc (L, n, 0); std::copy (L, L + n, R); }
+        else                { for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] - R[i]); soloProc (L, n, 1); for (int i = 0; i < n; ++i) R[i] = -L[i]; }
+    };
+    // ganancia de escucha del solo (dB), con rampa dentro del bloque para evitar clics
+    auto soloApply = [&] (float* L, float* R, int n)
+    {
+        soloApplyRaw (L, R, n);
+        const float target = juce::Decibels::decibelsToGain (juce::jlimit (-30.f, 30.f, soloGainDb.load()));
+        const float g0 = soloGainSm;
+        if (g0 == 1.f && target == 1.f) return;
+        for (int i = 0; i < n; ++i)
+        {
+            const float g = g0 + (target - g0) * (float) (i + 1) / (float) n;
+            L[i] *= g; if (R != nullptr) R[i] *= g;
+        }
+        soloGainSm = target;
     };
 
     if (linearActive)
