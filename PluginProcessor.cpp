@@ -352,14 +352,11 @@ void TitQProcessor::processBands (juce::dsp::AudioBlock<float>& block)
 void TitQProcessor::setBaseLatency (int samples)
 {
     baseLatency.store (samples);
-    // el aviso de latencia al host solo se hace desde el hilo de mensajes (desde el de audio hay hosts de analisis que se bloquean)
-    if (juce::MessageManager::getInstance()->isThisTheMessageThread()) handleAsyncUpdate();
-    else triggerAsyncUpdate();
+    setLatencySamples (samples + laLatency.load() + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
 }
 void TitQProcessor::handleAsyncUpdate()
 {
-    const int l = baseLatency.load() + laLatency.load() + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0);
-    if (l != getLatencySamples()) setLatencySamples (l);   // solo si cambia de verdad
+    setLatencySamples (baseLatency.load() + laLatency.load() + (spActiveFlag.load() ? titq::SpectralEngine::latency() : 0));
 }
 
 titq::SpBand TitQProcessor::readSpBand (int b) const
