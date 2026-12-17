@@ -378,12 +378,41 @@ titq::SpBand TitQProcessor::readSpBand (int b) const
     return s;
 }
 
+void TitQProcessor::fillSpCurve (int b, titq::SpBand& sb)
+{   // BOOBTEC no es un shelf: su curva tiene realce Y hueco. El SP copia la forma real (|curva| / pico), igual que la sombra que dibuja la interfaz
+    sb.curveW = false;
+    if (! sb.active) return;
+    const auto s = readBandSettings (b);
+    if (! isBoobtec (s.type)) return;
+    auto& c = spCurve[(size_t) b];
+    const bool dynOn = s.on && ptrs[(size_t) b].dyn->load() > 0.5f;
+    const float range = ptrs[(size_t) b].range->load();
+    if (! c.valid || c.set != s || c.dynOn != dynOn || c.range != range || c.fs != currentSampleRate)
+    {
+        BandSettings still; const double sc = applyDynamics (s, dynOn, (double) range, 0.0, still);
+        EqBand eb; eb.design (still, currentSampleRate, sc);
+        double m[titq::SpBand::kCw]; double pk = 0.0;
+        for (int k = 0; k < titq::SpBand::kCw; ++k)
+        {
+            const double f = 20.0 * std::pow (1000.0, (double) k / (double) (titq::SpBand::kCw - 1));
+            m[k] = std::abs (eb.magnitudeDb (f, currentSampleRate)); pk = std::max (pk, m[k]);
+        }
+        for (int k = 0; k < titq::SpBand::kCw; ++k) c.cw[k] = pk > 1.0e-6 ? (float) std::min (1.0, m[k] / pk) : 0.f;
+        c.set = s; c.dynOn = dynOn; c.range = range; c.fs = currentSampleRate; c.peak = pk; c.valid = true;
+    }
+    if (c.peak <= 0.1) return;                       // ganancia casi nula: zona de la Q
+    const double t = std::min (1.0, (c.peak - 0.1) / 0.9);
+    sb.curveW = true; sb.cwBlend = t * t * (3.0 - 2.0 * t);
+    std::copy (std::begin (c.cw), std::end (c.cw), std::begin (sb.cw));
+}
+
 void TitQProcessor::runSpectral (juce::AudioBuffer<float>& main, int numCh, int total, const juce::AudioBuffer<float>* ext)
 {
     bool any = false;
     for (int b = 0; b < kNumBands; ++b)
     {
         spBands[(size_t) b] = readSpBand (b);
+        fillSpCurve (b, spBands[(size_t) b]);
         any = any || spBands[(size_t) b].active;
     }
     if (any != spActive) { spActive = any; spEngine.reset(); }

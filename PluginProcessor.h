@@ -114,6 +114,10 @@ private:
     void handleAsyncUpdate() override;
     titq::SpectralEngine spEngine;
     std::array<titq::SpBand, titq::SpectralEngine::kMaxBands> spBands;
+    // forma real de la curva de una banda BOOBTEC para el SP (se recalcula solo cuando cambian sus ajustes)
+    struct SpCurve { titq::BandSettings set; bool dynOn = false; float range = 0.f; double fs = 0.0; bool valid = false; double peak = 0.0; float cw[titq::SpBand::kCw] = {}; };
+    std::array<SpCurve, titq::SpectralEngine::kMaxBands> spCurve;
+    void fillSpCurve (int b, titq::SpBand& sb);
     bool spActive = false;
     std::atomic<bool> spActiveFlag { false };
     std::atomic<int> baseLatency { 0 };
