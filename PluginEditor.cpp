@@ -1915,7 +1915,8 @@ void TitQEditor::timerCallback()
     const int osIdx = juce::jlimit (0, 3, (int) std::lround (proc.apvts.getRawParameterValue ("os")->load()));
     const bool linear = proc.apvts.getRawParameterValue ("phase")->load() > 0.5f;
     viewFs = proc.currentSampleRate.load() * (linear ? 4.0 : (double) (1 << osIdx));
-    if ((double) fMaxView() > 0.45 * viewFs) viewFs = std::max (viewFs, 2.5 * (double) fMaxView());   // solo para dibujar: si el maximo elegido pasa de Nyquist, la curva se calcula a una frecuencia mayor
+    // hasta Nyquist la curva es la real (lo que hace el audio); si el maximo elegido pasa de Nyquist, el tramo de arriba se dibuja con la curva ideal (frecuencia de muestreo virtual mayor, solo para dibujar)
+    viewFsHi = (double) fMaxView() > 0.5 * viewFs ? 2.5 * (double) fMaxView() : 0.0;
     osBox.setEnabled (! linear);
     lpqBox.setEnabled (linear);
 
@@ -1926,10 +1927,10 @@ void TitQEditor::timerCallback()
         for (int b = 0; b < kNumBands && ! narrowPeak; ++b)
             if (isBandUsed (b) && proc.apvts.getRawParameterValue (pid (b, "q"))->load() > 6.f) narrowPeak = true;
         const int steps = juce::jmax (2, (int) (disp.getWidth() / (narrowPeak ? 1.0f : 3.0f)));
-        const bool grid = steps != cacheSteps || viewFs != cacheFs || fMinView() != cacheFMin || fMaxView() != cacheFMax || disp.getWidth() != cacheW;
+        const bool grid = steps != cacheSteps || viewFs != cacheFs || viewFsHi != cacheFsHi || fMinView() != cacheFMin || fMaxView() != cacheFMax || disp.getWidth() != cacheW;
         if (grid)
         {
-            cacheSteps = steps; cacheFs = viewFs; cacheFMin = fMinView(); cacheFMax = fMaxView(); cacheW = disp.getWidth();
+            cacheSteps = steps; cacheFs = viewFs; cacheFsHi = viewFsHi; cacheFMin = fMinView(); cacheFMax = fMaxView(); cacheW = disp.getWidth();
             stepFreq.assign ((size_t) steps + 1, 0.0);
             for (int i = 0; i <= steps; ++i) stepFreq[(size_t) i] = xToFreq (disp.getX() + disp.getWidth() * (float) i / (float) steps);
             for (auto& cs : curveSig) cs.valid = false;
@@ -1963,15 +1964,18 @@ void TitQEditor::timerCallback()
             {
                 curveDirty = true; ++bandVer[(size_t) b];
                 viewBands[(size_t) b].design (live,  viewFs, scLive);
-                if (dynOn) { fullBands[(size_t) b].design (full, viewFs, scFull); ghostBands[(size_t) b].design (still, viewFs, scStill); }   // sin dinamica no hacen falta: ahorra 2/3 del calculo al arrastrar
+                if (dynOn) { fullBands[(size_t) b].design (full, viewFs, scFull); ghostBands[(size_t) b].design (still, viewFs, scStill); }
+                if (viewFsHi > 0.0) { hiView[(size_t) b].design (live, viewFsHi, scLive); if (dynOn) { hiFull[(size_t) b].design (full, viewFsHi, scFull); hiGhost[(size_t) b].design (still, viewFsHi, scStill); } }   // sin dinamica no hacen falta: ahorra 2/3 del calculo al arrastrar
                 cs.live = live; cs.still = still; cs.full = full; cs.scL = scLive; cs.scS = scStill; cs.scF = scFull; cs.valid = true;
                 auto& mv = magView[(size_t) b]; auto& mg = magGhost[(size_t) b]; auto& mf = magFull[(size_t) b];
                 mv.assign ((size_t) steps + 1, 0.f); mg.assign ((size_t) steps + 1, 0.f); mf.assign ((size_t) steps + 1, 0.f);
                 for (int i = 0; i <= steps; ++i)
                 {
                     const double f = stepFreq[(size_t) i];
-                    mv[(size_t) i] = (float) viewBands[(size_t) b].magnitudeDb (f, viewFs);
-                    if (dynOn) { mg[(size_t) i] = (float) ghostBands[(size_t) b].magnitudeDb (f, viewFs); mf[(size_t) i] = (float) fullBands[(size_t) b].magnitudeDb (f, viewFs); }
+                    const bool hiPart = viewFsHi > 0.0 && f > 0.5 * viewFs;   // por encima de Nyquist: curva ideal
+                    mv[(size_t) i] = (float) (hiPart ? hiView[(size_t) b].magnitudeDb (f, viewFsHi) : viewBands[(size_t) b].magnitudeDb (f, viewFs));
+                    if (dynOn) { mg[(size_t) i] = (float) (hiPart ? hiGhost[(size_t) b].magnitudeDb (f, viewFsHi) : ghostBands[(size_t) b].magnitudeDb (f, viewFs));
+                                 mf[(size_t) i] = (float) (hiPart ? hiFull[(size_t) b].magnitudeDb (f, viewFsHi) : fullBands[(size_t) b].magnitudeDb (f, viewFs)); }
                     else mg[(size_t) i] = mv[(size_t) i];
                 }
             }
@@ -2361,8 +2365,9 @@ int TitQEditor::findDynCurve (juce::Point<float> p, bool inside) const
         if (! isBandUsed (b) || ! isBandOn (b) || ! isDynActive (b)) continue;
         const int type = (int) std::lround (proc.apvts.getRawParameterValue (pid (b, "type"))->load());
         if (isBoobtec (type) || ! nodeIsDraggableInGain (type)) continue;
-        const float yFull  = dbToY ((float) fullBands[(size_t) b].magnitudeDb (f, viewFs));
-        const float yStill = dbToY ((float) ghostBands[(size_t) b].magnitudeDb (f, viewFs));
+        const bool hiPart = viewFsHi > 0.0 && f > 0.5 * viewFs;
+        const float yFull  = dbToY ((float) (hiPart ? hiFull[(size_t) b].magnitudeDb (f, viewFsHi) : fullBands[(size_t) b].magnitudeDb (f, viewFs)));
+        const float yStill = dbToY ((float) (hiPart ? hiGhost[(size_t) b].magnitudeDb (f, viewFsHi) : ghostBands[(size_t) b].magnitudeDb (f, viewFs)));
         if (std::abs (yFull - yStill) < 3.f * (float) scale) continue;       // sin sombra visible en esta frecuencia
         float dist = std::abs (p.y - yFull);
         if (inside) { if (p.y < std::min (yFull, yStill) - tol || p.y > std::max (yFull, yStill) + tol) continue; dist = 0.f; }   // tambien dentro de la sombra
@@ -2955,7 +2960,7 @@ void TitQEditor::paint (juce::Graphics& g)
             mix (sb.active ? 1u : 0u); mix (std::hash<double>() (sb.depthDb)); mix (std::hash<double>() (sb.freq)); mix (std::hash<double>() (sb.q));
             mix (std::hash<double>() (sb.lo)); mix (std::hash<double>() (sb.hi)); mix ((size_t) sb.shape); mix (sb.expand ? 1u : 0u);
         }
-        mix ((size_t) cacheSteps); mix (std::hash<double>() (cacheFs)); mix (std::hash<double>() (cacheFMin)); mix (std::hash<double>() (cacheFMax)); mix (std::hash<float>() (cacheW));
+        mix ((size_t) cacheSteps); mix (std::hash<double>() (cacheFs)); mix (std::hash<double>() (cacheFsHi)); mix (std::hash<double>() (cacheFMin)); mix (std::hash<double>() (cacheFMax)); mix (std::hash<float>() (cacheW));
     }
     const bool layerStale = curveLayer.isNull() || curveLayer.getWidth() != dispI.getWidth() || curveLayer.getHeight() != dispI.getHeight()
                             || layerLive != liveBand || layerOthers != othersHash
