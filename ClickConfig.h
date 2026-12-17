@@ -25,10 +25,10 @@ struct ClickConfig
         int clicks = 1;                 // 1 = un clic, 2 = doble clic
     };
     enum { kBass, kLowShelf, kHighShelf, kTreble, kNumZones };
-    Zone zones[kNumZones] = { { "HighPass",  20.0,    30.0,    12.0, -30.0, 30.0, 1 },
+    Zone zones[kNumZones] = { { "HighPass",  5.0,     25.0,    12.0, -30.0, 30.0, 1 },
                               { "LowShelf",  31.0,    50.0,    12.0, -30.0, 30.0, 1 },
                               { "HighShelf", 12000.0, 18000.0, 12.0, -30.0, 30.0, 2 },
-                              { "LowPass",   19000.0, 21000.0, 12.0, -30.0, 30.0, 1 } };
+                              { "LowPass",   18000.0, 40000.0, 12.0, -30.0, 30.0, 1 } };
     static const char* zoneKey (int i)  { static const char* k[] = { "bassZone", "lowShelfZone", "highShelfZone", "trebleZone" }; return k[i]; }
     static const char* zoneName (int i) { static const char* k[] = { "Bass zone", "Low shelf zone", "High shelf zone", "Treble zone" }; return k[i]; }
 
@@ -100,13 +100,16 @@ struct ClickConfig
             const auto z = v.getProperty (zoneKey (i), juce::var());
             auto& d = c.zones[i];
             d.action = pickEnum (z.getProperty ("action", juce::var()), zoneActions(), d.action);
-            d.minHz  = num (z.getProperty ("minHz", juce::var()), 10.0, 21000.0, d.minHz);
-            d.maxHz  = num (z.getProperty ("maxHz", juce::var()), 10.0, 21000.0, d.maxHz);
+            d.minHz  = num (z.getProperty ("minHz", juce::var()), 1.0, 40000.0, d.minHz);
+            d.maxHz  = num (z.getProperty ("maxHz", juce::var()), 1.0, 40000.0, d.maxHz);
             d.slope  = num (z.getProperty ("slope", juce::var()), 0.0, 120.0, d.slope);
             d.minDb  = num (z.getProperty ("minDb", juce::var()), -60.0, 60.0, d.minDb);
             d.maxDb  = num (z.getProperty ("maxDb", juce::var()), -60.0, 60.0, d.maxDb);
             d.clicks = (int) num (z.getProperty ("clicks", juce::var()), 1.0, 2.0, (double) d.clicks);
             if (d.minHz >= d.maxHz || d.minDb >= d.maxDb) d = defaults.zones[i];     // coherencia de los rangos de frecuencia
+            // zonas por defecto antiguas (corte de graves 20-30 Hz, corte de agudos 19000-21000 Hz): ahora el eje llega de 5 Hz a 30 kHz, asi que se pasan a las nuevas
+            if (i == kBass   && d.action == "HighPass" && d.minHz == 20.0    && d.maxHz == 30.0)    { d.minHz = defaults.zones[i].minHz; d.maxHz = defaults.zones[i].maxHz; }
+            if (i == kTreble && d.action == "LowPass"  && d.minHz == 19000.0 && d.maxHz == 21000.0) { d.minHz = defaults.zones[i].minHz; d.maxHz = defaults.zones[i].maxHz; }
         }
         c.wheelQ      = flag (v.getProperty ("wheelQ", juce::var()), c.wheelQ);
         c.wheelQSpeed = num (v.getProperty ("wheelQSpeed", juce::var()), 0.2, 4.0, c.wheelQSpeed);

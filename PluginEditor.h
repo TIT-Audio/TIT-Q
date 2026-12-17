@@ -309,6 +309,8 @@ private:
     struct PathCache { size_t key = 0; bool valid = false, empty = true; juce::Path a, b; };   // a = relleno, b = contorno del trazo ya calculado
     std::array<PathCache, titq::kNumBands> pcFill, pcDyn, pcSp;                                    // geometria por banda: solo se rehace si cambia su firma
     size_t totKey = 0; bool totValid = false; juce::Path totGlow, totLine, totGhost;   // curva total y fantasma: contornos ya calculados
+    struct StepTrig { double c1, s1, c2, s2; };
+    std::vector<StepTrig> stepTrig;   // cos/sen de cada punto de la grafica
     std::vector<float> gfxXs, gfxYs, gfxYs2;
     size_t gfxKey (int b, int steps, juce::Rectangle<int> dispI, int variant, const titq::SpBand* sb) const;
     juce::Path spLinePre, spFillPre, spLinePost, spFillPost, spLineSc, spFillSc;

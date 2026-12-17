@@ -321,8 +321,8 @@ public:
             {
                 auto& zz = rows[(size_t) i];
                 auto& d = c.zones[i];
-                const double a = juce::jlimit (10.0, 21000.0, zz.ed[0].getText().getDoubleValue());
-                const double b = juce::jlimit (10.0, 21000.0, zz.ed[1].getText().getDoubleValue());
+                const double a = juce::jlimit (1.0, 40000.0, zz.ed[0].getText().getDoubleValue());
+                const double b = juce::jlimit (1.0, 40000.0, zz.ed[1].getText().getDoubleValue());
                 const double e = juce::jlimit (-60.0, 60.0, zz.ed[2].getText().getDoubleValue());
                 const double f = juce::jlimit (-60.0, 60.0, zz.ed[3].getText().getDoubleValue());
                 if (a < b) { d.minHz = a; d.maxHz = b; }
@@ -1981,6 +1981,12 @@ void TitQEditor::timerCallback()
             cacheSteps = steps; cacheFs = viewFs; cacheFMin = fMinView(); cacheFMax = fMaxView(); cacheW = disp.getWidth();
             stepFreq.assign ((size_t) steps + 1, 0.0);
             for (int i = 0; i <= steps; ++i) stepFreq[(size_t) i] = xToFreq (disp.getX() + disp.getWidth() * (float) i / (float) steps);
+            stepTrig.assign ((size_t) steps + 1, {});
+            for (int i = 0; i <= steps; ++i)
+            {   // cos/sen de cada punto de la grafica, una sola vez por cuadricula (la curva de cada banda se evalua con ellos)
+                const double w = 2.0 * juce::MathConstants<double>::pi * std::min (stepFreq[(size_t) i], 0.499 * viewFs) / viewFs;
+                stepTrig[(size_t) i] = { std::cos (w), std::sin (w), std::cos (2.0 * w), std::sin (2.0 * w) };
+            }
             for (auto& cs : curveSig) cs.valid = false;
         }
         totalDb.assign ((size_t) steps + 1, 0.f); totalGhostDb.assign ((size_t) steps + 1, 0.f);
@@ -2018,9 +2024,9 @@ void TitQEditor::timerCallback()
                 mv.assign ((size_t) steps + 1, 0.f); mg.assign ((size_t) steps + 1, 0.f); mf.assign ((size_t) steps + 1, 0.f);
                 for (int i = 0; i <= steps; ++i)
                 {
-                    const double f = stepFreq[(size_t) i];
-                    mv[(size_t) i] = (float) viewBands[(size_t) b].magnitudeDb (f, viewFs);
-                    if (dynOn) { mg[(size_t) i] = (float) ghostBands[(size_t) b].magnitudeDb (f, viewFs); mf[(size_t) i] = (float) fullBands[(size_t) b].magnitudeDb (f, viewFs); }
+                    const auto& t = stepTrig[(size_t) i];
+                    mv[(size_t) i] = (float) viewBands[(size_t) b].magnitudeDbPre (t.c1, t.s1, t.c2, t.s2);
+                    if (dynOn) { mg[(size_t) i] = (float) ghostBands[(size_t) b].magnitudeDbPre (t.c1, t.s1, t.c2, t.s2); mf[(size_t) i] = (float) fullBands[(size_t) b].magnitudeDbPre (t.c1, t.s1, t.c2, t.s2); }
                     else mg[(size_t) i] = mv[(size_t) i];
                 }
             }
@@ -3221,15 +3227,31 @@ if (mode == 1)
 }
 
     };
-    if (layerStale)
+    // con Dynamic o SP activos las curvas cambian en CADA fotograma: rehacer y copiar una imagen de varios MB costaba ~10 veces mas que dibujar las bandas (ya en cache) directamente
+    bool curvesAnimated = proc.spRunning();
+    for (int b = 0; b < kNumBands && ! curvesAnimated; ++b) curvesAnimated = isDynActive (b) && isBandUsed (b);
+    if (curvesAnimated)
     {
-        layerVer = curveVer; layerLive = liveBand; layerOthers = othersHash; layerRange = dbRange(); layerSel = selected; layerMulti = multiSel; layerDrag = dragSpBand; layerScale = scale; layerCol = colVer; layerX = dispI.getX(); layerY = dispI.getY();
-        curveLayer = juce::Image (juce::Image::ARGB, juce::jmax (1, dispI.getWidth()), juce::jmax (1, dispI.getHeight()), true);
-        juce::Graphics lg (curveLayer);
-        lg.setOrigin (-dispI.getX(), -dispI.getY());
-        drawCurves (lg, 0);
+        if (! curveLayer.isNull()) curveLayer = juce::Image();   // al parar la animacion, la capa se rehace entera
+        juce::Graphics::ScopedSaveState ssDir (g);
+        g.reduceClipRegion (dispI);
+        drawCurves (g, 0);
     }
-    g.drawImageAt (curveLayer, dispI.getX(), dispI.getY());
+    else
+    {
+        if (layerStale)
+        {
+            layerVer = curveVer; layerLive = liveBand; layerOthers = othersHash; layerRange = dbRange(); layerSel = selected; layerMulti = multiSel; layerDrag = dragSpBand; layerScale = scale; layerCol = colVer; layerX = dispI.getX(); layerY = dispI.getY();
+            if (curveLayer.isNull() || curveLayer.getWidth() != juce::jmax (1, dispI.getWidth()) || curveLayer.getHeight() != juce::jmax (1, dispI.getHeight()))
+                curveLayer = juce::Image (juce::Image::ARGB, juce::jmax (1, dispI.getWidth()), juce::jmax (1, dispI.getHeight()), true);   // solo se reserva memoria si cambia el tamaño
+            else
+                curveLayer.clear (curveLayer.getBounds());   // se reutiliza la misma imagen: con Dynamic o SP la capa se rehace cada fotograma y reservar ~10 MB 60 veces por segundo era caro
+            juce::Graphics lg (curveLayer);
+            lg.setOrigin (-dispI.getX(), -dispI.getY());
+            drawCurves (lg, 0);
+        }
+        g.drawImageAt (curveLayer, dispI.getX(), dispI.getY());
+    }
     {   // la banda que se arrastra y la curva total se dibujan cada fotograma (son baratas); el resto sale de la imagen
         juce::Graphics::ScopedSaveState ssLive (g);
         g.reduceClipRegion (dispI);
