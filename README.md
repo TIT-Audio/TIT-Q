@@ -16,12 +16,14 @@
 - **Spectrum grab**: Alt + click on the graph creates a bell at the nearest spectrum peak; drag up or down to boost or cut it. **Piano**: an optional keyboard under the graph; click a key to put the active band on that note.
 - Display: dB scale from ±3 to ±30 (fixed or growing while you drag, with a smooth animation), FFT or RTA analyser (spectrum scaled like TIT METER); startup scale and analyser are set in Settings. The default language is English, with a selector in Settings.
 - **Gain range ±30 dB**: every band's gain and the Range of the Dynamic and SP sections go from -30 to +30 dB (the displayed scale already reached ±30).
-- **Smooth display**: the curves and the spectrum are redrawn 60 times per second. Changing the lookahead is crossfaded, so it does not click while you move it.
-- **Spectrum colours**: the analyser colour after the EQ, before the EQ and for the external sidechain can be changed in Settings.
-- **Level line on the THR knobs**: a thin line around the Threshold knob of Dynamic and SP shows the level that the selected band is receiving, so you can set the threshold against the real signal. Its colour is set in Settings (white by default).
+- **Smooth display**: the curves and the spectrum are redrawn 30 times per second by default (less CPU); Settings has a frames-per-second option (30 or 60) that applies at once. Changing the lookahead is crossfaded, so it does not click while you move it.
+- **Light interface for offline hosts**: when a host or analysis tool renders audio faster than real time, the analyser only looks at the most recent audio instead of the whole backlog, so the interface stays responsive. The band panel is also refreshed less often, which lowers the CPU use while SP is open.
+- **Spectrum colours and opacity**: the analyser colour after the EQ, before the EQ and for the external sidechain can be changed in Settings, and a slider sets the opacity of the spectrum (0 to 300 %, 100 by default).
+- **Level line on the THR knobs**: a thin line around the Threshold knob of Dynamic and SP shows the level that the selected band is receiving, so you can set the threshold against the real signal. Its colour is set in Settings (white by default) and so is its refresh speed (10, 15, 20, 30 or 60 frames per second, 30 by default).
 - **Mouse wheel**: over a band it changes the Q; over a Low Cut or High Cut it steps through the slopes (6 to 120 dB/oct). Settings has a single wheel-sensitivity slider that scales every wheel edit (Q, cut slope, ATTIT, sidechain Q), so it can be tuned for any mouse.
-- **Auto release** (button A) for Dynamic and SP, with the same two-stage behaviour as TIT MB; **Solo** on cut bands lets you hear what is being removed.
-- Stereo, Mid/Side or L/R processing, solo per band, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
+- **Auto release** (button A) for Dynamic and SP, with the same two-stage behaviour as TIT MB.
+- **Band Solo**: listen to one band on its own. On normal bands (bell, SL TIT, TIT 250, notch, band pass, all pass) the Solo is a band-pass whose sides fall almost vertically, so you only hear what is inside the band, and it follows the Q you set across its whole range (0.025 to 40). On curves with their own shape (shelves, tilt, BOOBTEC, TIT SKY, SL TIT and AP TIT shelves) the Solo plays what the band adds to the signal, with the shape of the curve, scaled so the peak is 1. On cut bands it plays what is being removed. A small **Solo gain** box under the channel selector sets the listening level from -30 to +30 dB: mouse wheel (1 dB per notch), one click to type a value, double-click to go back to 0. It only changes the listening level and is not saved with the project.
+- Stereo, Mid/Side or L/R processing, live curve with the resting-dynamics "ghost" curve, spectrum analyser.
 - Clean start: no bands. One click on an empty part of the graph creates a band in the first free slot; double-click switches it on or off. A click at the very low end creates a high-pass; at the high end, a low-pass.
 - Presets (`.titq`, full state of all bands), a default click-action preset and a Settings button (click zones, colours, dB scale, analyser, frequency range, auto gain).
 
@@ -58,12 +60,14 @@ All trademarks belong to their owners; TIT Q is not affiliated with or endorsed 
 ## Resumen en español
 TIT Q es un ecualizador gratuito de 32 bandas (VST3 y AU) con dinámica por banda, dinámica espectral (SP), sidechain, bandas de carácter medidas (SL TIT, TIT 250, AP TIT, TIT SKY, BOOBTEC) y fase **mínima, lineal o mixta**. Idioma por defecto: inglés (cambiable en Ajustes). Se empieza sin bandas: un clic en la gráfica crea una. Licencia AGPLv3.
 
+Novedades: el **Solo** de una banda corta con los lados casi verticales (solo se oye lo que está dentro de la banda), sigue la Q en todo su rango y, en shelves, tilt, BOOBTEC y TIT SKY, suena con la forma de su curva; tiene un numerito de **ganancia del Solo** (de -30 a +30 dB, rueda del ratón, un clic para escribir, doble clic para volver a 0). El **SP** de BOOBTEC actúa también en el hueco de los medios. La interfaz va a 30 fps por defecto (30 o 60 en Ajustes), el medidor del umbral tiene su propia velocidad y el espectro tiene un ajuste de opacidad. El analizador ya no bloquea la interfaz cuando el host renderiza más rápido que el tiempo real.
+
 ## Display and dynamics
 
 - **dB scale**: ±3 to ±30 dB (selector top right). The startup scale (12 by default), the startup meter (FFT or RTA) and whether the scale stays fixed or grows by itself when a band is dragged to the edge are chosen in Settings.
 - **Dynamic shadow**: when a band is dynamic, a very transparent coloured shadow shows the range between its resting curve and its curve at full dynamics. Each band has its own colour (or colour by frequency range), editable in Settings.
 - **SP (spectral dynamics)**: a per-band button next to Dynamic, independent from the normal dynamics (both can run together). Absolute threshold in dB like a spectral dynamic EQ (top value = Auto, relative to the spectral surroundings), range (negative cuts, positive boosts), ratio, knee, attack, release, density (low = wide triggered areas, high = narrow and specific), a Spectral Tilt button (3 dB/oct on the trigger signal, on by default), a From/To range, Compress or Expand mode, and its own sidechain (internal or external, optionally a free frequency band). Its own blue shadow (colour editable in Settings). One shared 2048-point STFT; it adds 2048 samples of latency only while some band uses SP.
-- **BOOBTEC**: dragging the node up/down on the graph moves its Boob control.
+- **BOOBTEC**: dragging the node up/down on the graph moves its Boob control. Its SP shadow and its spectral action follow the real curve of the band (the bass boost and the dip in the mids), not just a shelf.
 
 ## SL TIT (Bell / High-pass / Low-pass / Low Shelf / High Shelf)
 
