@@ -307,6 +307,7 @@ private:
     int dragBand = -1;
     // selección con recuadro (arrastrar en una zona vacía) y selección múltiple (Mayús/Ctrl + clic en un nodo)
     int histTick = 0;
+    int meterFps = 30;                  // velocidad del medidor del umbral (ajuste "spMeterFps")
     double uiHz = 30.0;                 // fotogramas por segundo de la interfaz (30 o 60, ajuste "fps"); los tiempos de las animaciones salen de este valor
     // anchura estéreo y lookahead, piano y "spectrum grab"
     juce::Slider widthSlider, laSlider;
