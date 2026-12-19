@@ -1,5 +1,7 @@
 # TIT Q
 
+**Download all TIT Audio plugins / Descarga todos los plugins de TIT Audio: <https://tit-audio.github.io/>**
+
 **Free 32-band equaliser (VST3 for Windows and macOS, AU for macOS)** with per-band dynamics, spectral dynamics (SP), curves measured on classic analogue equalisers, sidechain (internal, external, free detection band or another band), lookahead, stereo width, undo/redo, A/B, auto gain and **minimum, linear or mixed phase**. Free, open source (AGPLv3), no registration, no ads.
 
 ![TIT Q with EQ curve and live spectrum](docs/tit-q.jpg)
